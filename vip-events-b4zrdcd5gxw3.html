@@ -3255,6 +3255,125 @@ var footerFine=document.querySelector('.footer-fine');if(footerFine)footerFine.t
   }
   mergeNov29CrosscheckedUpdates();
 
+
+  // 2026/11/30 三份補查比對：活動時間、道路封閉、公車改道各自核實；只新增不存在的日期/場次。
+  function mergeNov30VerifiedDailyUpdates(){
+    var rows = [{"date":"2026-11-30","time":"08:00～19:00（室內08:30起；八角亭17:00止）","name":"士林官邸菊展《菊映方圓》","place":"士林官邸公園（士林區）","region":4,"venue":"","addr":"福林路60號","url":"https://pwd.gov.taipei/News_Content.aspx?n=74082687FC0B1094&s=E2BDBB12EF25E2FB","note":"11/27～12/13免費菊展，戶外08:00～19:00、室內08:30～19:00、八角亭至17:00；歷年人次不是今日實到，分散進出。","grade":"官方公告","category":"展覽／節慶"},{"date":"2026-11-30","time":"14:00～16:00（展演，非神轎回駕）","name":"青山王祭艋舺公園藝文展演暨接駕","place":"艋舺公園星象廣場（萬華區）","region":5,"venue":"","addr":"艋舺公園星象廣場","url":"https://www.gov.taipei/News_Content.aspx?n=F0DDAF49B89E9413&s=444B8E5120953412&sms=72544237BBE4C5F6","note":"14:00～16:00藝文展演暨接駕；青山宮正日遶境持續行進，展演結束不代表神轎回駕或道路解除。","grade":"官方公告","category":"宗教活動／表演"},{"date":"2026-11-30","time":"19:00 開演・散場未公布","name":"115年臺北市歌仔戲觀摩匯演","place":"松山車站南側交4廣場（松山區）","region":5,"venue":"","addr":"松山路與松隆路口","url":"https://www.tapo.gov.taipei/News_Content.aspx?n=34C47A41C78AB210&s=FC2EBF431109F4FC&sms=9A0025CA3D7482D6","note":"北市藝文推廣處公告11/20～12/3每晚19:00歌仔戲匯演，本日劇目與散場未逐場確認；松山車站南側交4廣場。","grade":"官方公告","category":"表演"},{"date":"2026-12-01","time":"08:00～19:00（室內08:30起；八角亭17:00止）","name":"士林官邸菊展《菊映方圓》","place":"士林官邸公園（士林區）","region":4,"venue":"","addr":"福林路60號","url":"https://pwd.gov.taipei/News_Content.aspx?n=74082687FC0B1094&s=E2BDBB12EF25E2FB","note":"11/27～12/13免費菊展，戶外08:00～19:00、室內08:30～19:00、八角亭至17:00；歷年人次不是今日實到，分散進出。","grade":"官方公告","category":"展覽／節慶"},{"date":"2026-12-01","time":"19:00 開演・散場未公布","name":"115年臺北市歌仔戲觀摩匯演","place":"松山車站南側交4廣場（松山區）","region":5,"venue":"","addr":"松山路與松隆路口","url":"https://www.tapo.gov.taipei/News_Content.aspx?n=34C47A41C78AB210&s=FC2EBF431109F4FC&sms=9A0025CA3D7482D6","note":"北市藝文推廣處公告11/20～12/3每晚19:00歌仔戲匯演，本日劇目與散場未逐場確認；松山車站南側交4廣場。","grade":"官方公告","category":"表演"},{"date":"2026-12-02","time":"08:00～19:00（室內08:30起；八角亭17:00止）","name":"士林官邸菊展《菊映方圓》","place":"士林官邸公園（士林區）","region":4,"venue":"","addr":"福林路60號","url":"https://pwd.gov.taipei/News_Content.aspx?n=74082687FC0B1094&s=E2BDBB12EF25E2FB","note":"11/27～12/13免費菊展，戶外08:00～19:00、室內08:30～19:00、八角亭至17:00；歷年人次不是今日實到，分散進出。","grade":"官方公告","category":"展覽／節慶"},{"date":"2026-12-02","time":"19:00 開演・散場未公布","name":"115年臺北市歌仔戲觀摩匯演","place":"松山車站南側交4廣場（松山區）","region":5,"venue":"","addr":"松山路與松隆路口","url":"https://www.tapo.gov.taipei/News_Content.aspx?n=34C47A41C78AB210&s=FC2EBF431109F4FC&sms=9A0025CA3D7482D6","note":"北市藝文推廣處公告11/20～12/3每晚19:00歌仔戲匯演，本日劇目與散場未逐場確認；松山車站南側交4廣場。","grade":"官方公告","category":"表演"},{"date":"2026-12-03","time":"08:00～19:00（室內08:30起；八角亭17:00止）","name":"士林官邸菊展《菊映方圓》","place":"士林官邸公園（士林區）","region":4,"venue":"","addr":"福林路60號","url":"https://pwd.gov.taipei/News_Content.aspx?n=74082687FC0B1094&s=E2BDBB12EF25E2FB","note":"11/27～12/13免費菊展，戶外08:00～19:00、室內08:30～19:00、八角亭至17:00；歷年人次不是今日實到，分散進出。","grade":"官方公告","category":"展覽／節慶"},{"date":"2026-12-03","time":"19:00 開演・散場未公布","name":"115年臺北市歌仔戲觀摩匯演","place":"松山車站南側交4廣場（松山區）","region":5,"venue":"","addr":"松山路與松隆路口","url":"https://www.tapo.gov.taipei/News_Content.aspx?n=34C47A41C78AB210&s=FC2EBF431109F4FC&sms=9A0025CA3D7482D6","note":"北市藝文推廣處公告11/20～12/3每晚19:00歌仔戲匯演，本日劇目與散場未逐場確認；松山車站南側交4廣場。","grade":"官方公告","category":"表演"},{"date":"2026-12-03","time":"13:00～21:30（各區域閉場不同）","name":"2026歐洲冬季嘉年華（歐洲聖誕市集）","place":"信義商圈（信義區）","region":0,"venue":"","addr":"香堤大道及廣場、信義威秀徒步區、信義22號廣場","url":"https://majorevent.gov.taipei/News.aspx?n=3D3E2948CDA72DD8&sms=E2A80B3BD6378AB0","note":"北市大型活動系統確認12/3～6於香堤大道、信義威秀徒步區與信義22號廣場舉行。各區開放鐘點取新聞整理，待主辦複核，夜間分散離場，不等於封路。","grade":"B","category":"節慶"},{"date":"2026-12-04","time":"08:00 起駕・回宮未公布","name":"白沙屯媽祖三鶯贊境遶境","place":"鶯歌至三峽（鶯歌區、三峽區）","region":3,"venue":"","addr":"鳳七路集合，經鶯歌老街、三鶯大橋至三峽廣行宮（三樹路98巷187之1號）","url":"https://www.baishatunmazu.org.tw/news-detail.php?id=n_20261126_1989","note":"白沙屯拱天宮公布12/4～6徒步三鶯贊境路關；沿線機動交通疏導，不等同全線封路，正式逐段交管未公布。12/6起駕鐘點仍須看廟方更新。","grade":"官方公告","category":"宗教遶境"},{"date":"2026-12-04","time":"08:00～19:00（室內08:30起；八角亭17:00止）","name":"士林官邸菊展《菊映方圓》","place":"士林官邸公園（士林區）","region":4,"venue":"","addr":"福林路60號","url":"https://pwd.gov.taipei/News_Content.aspx?n=74082687FC0B1094&s=E2BDBB12EF25E2FB","note":"11/27～12/13免費菊展，戶外08:00～19:00、室內08:30～19:00、八角亭至17:00；歷年人次不是今日實到，分散進出。","grade":"官方公告","category":"展覽／節慶"},{"date":"2026-12-04","time":"11:00～22:00（熱紅酒區至翌日00:00）","name":"2026歐洲冬季嘉年華（歐洲聖誕市集）","place":"信義商圈（信義區）","region":0,"venue":"","addr":"香堤大道及廣場、信義威秀徒步區、信義22號廣場","url":"https://majorevent.gov.taipei/News.aspx?n=3D3E2948CDA72DD8&sms=E2A80B3BD6378AB0","note":"北市大型活動系統確認12/3～6於香堤大道、信義威秀徒步區與信義22號廣場舉行。各區開放鐘點取新聞整理，待主辦複核，夜間分散離場，不等於封路。","grade":"B","category":"節慶"},{"date":"2026-12-05","time":"08:00 起駕・回宮未公布","name":"白沙屯媽祖三鶯贊境遶境","place":"三峽廣行宮至三峽老街（三峽區）","region":3,"venue":"","addr":"三樹路98巷187之1號；北大特區、三峽老街、清水祖師廟沿線","url":"https://www.baishatunmazu.org.tw/news-detail.php?id=n_20261126_1989","note":"白沙屯拱天宮公布12/4～6徒步三鶯贊境路關；沿線機動交通疏導，不等同全線封路，正式逐段交管未公布。12/6起駕鐘點仍須看廟方更新。","grade":"官方公告","category":"宗教遶境"},{"date":"2026-12-05","time":"08:00～19:00（室內08:30起；八角亭17:00止）","name":"士林官邸菊展《菊映方圓》","place":"士林官邸公園（士林區）","region":4,"venue":"","addr":"福林路60號","url":"https://pwd.gov.taipei/News_Content.aspx?n=74082687FC0B1094&s=E2BDBB12EF25E2FB","note":"11/27～12/13免費菊展，戶外08:00～19:00、室內08:30～19:00、八角亭至17:00；歷年人次不是今日實到，分散進出。","grade":"官方公告","category":"展覽／節慶"},{"date":"2026-12-05","time":"10:00 開演・散場未公布","name":"《蟲蟲馬戲樂園》之 真的有蟲蟲！","place":"誠品生活新店3F黑盒子（新店區）","region":3,"venue":"","addr":"中興路三段70號3樓（裕隆城）","url":"https://www.ncafroc.org.tw/event_detail.html?sid=6867","note":"國藝會公布12/5三場、12/6兩場；同名多場獨立列示，確切散場未查到。","grade":"A","category":"親子表演"},{"date":"2026-12-05","time":"13:00 開演・散場未公布","name":"《蟲蟲馬戲樂園》之 真的有蟲蟲！","place":"誠品生活新店3F黑盒子（新店區）","region":3,"venue":"","addr":"中興路三段70號3樓（裕隆城）","url":"https://www.ncafroc.org.tw/event_detail.html?sid=6867","note":"國藝會公布12/5三場、12/6兩場；同名多場獨立列示，確切散場未查到。","grade":"A","category":"親子表演"},{"date":"2026-12-05","time":"14:00～23:45（活動表列，非單一散場）","name":"2026虎山音樂祭 Tiger Mountain Ramble","place":"微遠虎山（信義區）","region":0,"venue":"","addr":"福德街221巷186-1號","url":"https://www.indievox.com/activity/detail/26_iv04241ad","note":"主辦售票資料列14:00～23:45；夜間山區接送須注意合法停車及安全，活動閉場非保證散場尖峰。","grade":"B","category":"音樂祭"},{"date":"2026-12-05","time":"14:30 開演・約120分鐘（非正式散場）","name":"一心戲劇團《閻王的假期》","place":"臺北市藝文推廣處城市舞台（松山區）","region":5,"venue":"","addr":"八德路三段25號","url":"https://www.opentix.life/event/2080109546140397568","note":"OPENTIX與劇團公布12/5、12/6各14:30；演出約120分鐘，離場仍依現場。","grade":"售票頁／推估","category":"戲劇表演"},{"date":"2026-12-05","time":"16:00 開演・散場未公布","name":"《蟲蟲馬戲樂園》之 真的有蟲蟲！","place":"誠品生活新店3F黑盒子（新店區）","region":3,"venue":"","addr":"中興路三段70號3樓（裕隆城）","url":"https://www.ncafroc.org.tw/event_detail.html?sid=6867","note":"國藝會公布12/5三場、12/6兩場；同名多場獨立列示，確切散場未查到。","grade":"A","category":"親子表演"},{"date":"2026-12-05","time":"11:00～22:00（熱紅酒區至翌日00:00）","name":"2026歐洲冬季嘉年華（歐洲聖誕市集）","place":"信義商圈（信義區）","region":0,"venue":"","addr":"香堤大道及廣場、信義威秀徒步區、信義22號廣場","url":"https://majorevent.gov.taipei/News.aspx?n=3D3E2948CDA72DD8&sms=E2A80B3BD6378AB0","note":"北市大型活動系統確認12/3～6於香堤大道、信義威秀徒步區與信義22號廣場舉行。各區開放鐘點取新聞整理，待主辦複核，夜間分散離場，不等於封路。","grade":"B","category":"節慶"},{"date":"2026-12-06","time":"08:00～19:00（室內08:30起；八角亭17:00止）","name":"士林官邸菊展《菊映方圓》","place":"士林官邸公園（士林區）","region":4,"venue":"","addr":"福林路60號","url":"https://pwd.gov.taipei/News_Content.aspx?n=74082687FC0B1094&s=E2BDBB12EF25E2FB","note":"11/27～12/13免費菊展，戶外08:00～19:00、室內08:30～19:00、八角亭至17:00；歷年人次不是今日實到，分散進出。","grade":"官方公告","category":"展覽／節慶"},{"date":"2026-12-06","time":"10:00 開演・散場未公布","name":"《蟲蟲馬戲樂園》之 真的有蟲蟲！","place":"誠品生活新店3F黑盒子（新店區）","region":3,"venue":"","addr":"中興路三段70號3樓（裕隆城）","url":"https://www.ncafroc.org.tw/event_detail.html?sid=6867","note":"國藝會公布12/5三場、12/6兩場；同名多場獨立列示，確切散場未查到。","grade":"A","category":"親子表演"},{"date":"2026-12-06","time":"13:00 開演・散場未公布","name":"《蟲蟲馬戲樂園》之 真的有蟲蟲！","place":"誠品生活新店3F黑盒子（新店區）","region":3,"venue":"","addr":"中興路三段70號3樓（裕隆城）","url":"https://www.ncafroc.org.tw/event_detail.html?sid=6867","note":"國藝會公布12/5三場、12/6兩場；同名多場獨立列示，確切散場未查到。","grade":"A","category":"親子表演"},{"date":"2026-12-06","time":"14:30 開演・約120分鐘（非正式散場）","name":"一心戲劇團《閻王的假期》","place":"臺北市藝文推廣處城市舞台（松山區）","region":5,"venue":"","addr":"八德路三段25號","url":"https://www.opentix.life/event/2080109546140397568","note":"OPENTIX與劇團公布12/5、12/6各14:30；演出約120分鐘，離場仍依現場。","grade":"售票頁／推估","category":"戲劇表演"},{"date":"2026-12-06","time":"19:00 開演（18:00入場）・簽名會後散場未公布","name":"蔡旻佑《快樂有時有》20週年台北站","place":"三創CLAPPER STUDIO（中正區）","region":5,"venue":"三創生活園區","addr":"市民大道三段2號5F","url":"https://www.indievox.com/activity/detail/26_iv04219b4","note":"三創 CLAPPER STUDIO 19:00演出，18:00入場，演後有簽名會，實際散場時間未公布。","grade":"售票頁","category":"演唱會"},{"date":"2026-12-06","time":"11:00～21:30（各區域閉場不同）","name":"2026歐洲冬季嘉年華（歐洲聖誕市集）","place":"信義商圈（信義區）","region":0,"venue":"","addr":"香堤大道及廣場、信義威秀徒步區、信義22號廣場","url":"https://majorevent.gov.taipei/News.aspx?n=3D3E2948CDA72DD8&sms=E2A80B3BD6378AB0","note":"北市大型活動系統確認12/3～6於香堤大道、信義威秀徒步區與信義22號廣場舉行。各區開放鐘點取新聞整理，待主辦複核，夜間分散離場，不等於封路。","grade":"B","category":"節慶"},{"date":"2026-12-06","time":"起駕時間未公布・依廟方更新","name":"白沙屯媽祖三鶯贊境遶境","place":"三峽廣行宮、三角湧大橋沿線（三峽區）","region":3,"venue":"","addr":"三樹路98巷187之1號；龍埔路、介壽路一段、中正路一段及佳興路沿線","url":"https://www.baishatunmazu.org.tw/news-detail.php?id=n_20261126_1989","note":"白沙屯拱天宮公布12/4～6徒步三鶯贊境路關；沿線機動交通疏導，不等同全線封路，正式逐段交管未公布。12/6起駕鐘點仍須看廟方更新。","grade":"官方公告","category":"宗教遶境"},{"date":"2026-11-30","time":"09:00～12:00（移動車隊）","name":"沈伯洋｜洋流感謝祭・南港／內湖謝票車掃","place":"南港→內湖（移動式車隊）","region":1,"venue":"","addr":"","url":"https://maygoddejia.com.tw/shen-thank-you-motorcade-20261130/","note":"市民大道七段100號出發，經成功橋、成功路、民權東路、東湖路與內湖路至文德二號公園；無公告全線封路，依沿路即時狀況。","grade":"B","category":"移動車隊"},{"date":"2026-11-30","time":"14:00～17:00（移動車隊）","name":"沈伯洋｜洋流感謝祭・松山／信義謝票車掃","place":"松山→信義（移動式車隊）","region":0,"venue":"","addr":"","url":"https://maygoddejia.com.tw/shen-thank-you-motorcade-20261130/","note":"八德路四段667號出發，經健康路、民生東路、松信路、永吉路、福德街至松山路24號；無公告全線封路，非固定候客點。","grade":"B","category":"移動車隊"},{"date":"2026-12-05","time":"10:00～18:00（17:30停止入場）","name":"2026 第十二屆日本東北遊樂日｜東北溫暖如初","place":"華山1914東2A～2D四連棟（中正區）","region":5,"venue":"華山1914","addr":"臺北市中正區八德路一段1號","url":"https://www.huashan1914.com/exhibition/%E6%97%A5%E6%9C%AC%E6%9D%B1%E5%8C%97%E9%81%8A%E6%A8%82%E6%97%A5","note":"華山官方正文確認12/5～6；日本東北地方文化、市集、旅遊展區，免費入場；場地4連棟，人潮分散，非集中散場。","grade":"A","category":"展覽／市集"},{"date":"2026-12-06","time":"10:00～18:00（17:30停止入場）","name":"2026 第十二屆日本東北遊樂日｜東北溫暖如初","place":"華山1914東2A～2D四連棟（中正區）","region":5,"venue":"華山1914","addr":"臺北市中正區八德路一段1號","url":"https://www.huashan1914.com/exhibition/%E6%97%A5%E6%9C%AC%E6%9D%B1%E5%8C%97%E9%81%8A%E6%A8%82%E6%97%A5","note":"華山官方正文確認12/5～6；日本東北地方文化、市集、旅遊展區，免費入場；場地4連棟，人潮分散，非集中散場。","grade":"A","category":"展覽／市集"},{"date":"2026-12-05","time":"09:00～17:00（會議室時段，非全部節目）","name":"SMART Parliament 智慧國會 AI 體驗日","place":"立法院紅樓101會議室（中正區）","region":5,"venue":"","addr":"臺北市中正區中山南路1號","url":"https://www.ly.gov.tw/Pages/Detail.aspx?nodeid=20763&pid=268928","note":"立法院官網確認12/5對外開放場次，會議室行事曆列09:00～17:00；實際出入與規模未公布，不設定集中散場。","grade":"A","category":"論壇／體驗"}];
+    rows.push.apply(rows,[{"date":"2026-12-03","time":"展期中・每日點燈時刻未公布","name":"2026臺北耶誕愛無限｜大安森林公園燈飾","place":"大安森林公園（大安區）","region":2,"venue":"","addr":"臺北市大安區新生南路二段1號","url":"https://www.travel.taipei/zh-tw/event-calendar/details/66401/","note":"臺北旅遊網確認12/3～2027/1/1舉辦，園區燈飾分散觀賞；每日點燈與音樂會場次未公布，不當成集中散場。","grade":"A","category":"節慶／夜間燈飾"},{"date":"2026-12-04","time":"展期中・每日點燈時刻未公布","name":"2026臺北耶誕愛無限｜大安森林公園燈飾","place":"大安森林公園（大安區）","region":2,"venue":"","addr":"臺北市大安區新生南路二段1號","url":"https://www.travel.taipei/zh-tw/event-calendar/details/66401/","note":"臺北旅遊網確認12/3～2027/1/1舉辦，園區燈飾分散觀賞；每日點燈與音樂會場次未公布，不當成集中散場。","grade":"A","category":"節慶／夜間燈飾"},{"date":"2026-12-05","time":"展期中・每日點燈時刻未公布","name":"2026臺北耶誕愛無限｜大安森林公園燈飾","place":"大安森林公園（大安區）","region":2,"venue":"","addr":"臺北市大安區新生南路二段1號","url":"https://www.travel.taipei/zh-tw/event-calendar/details/66401/","note":"臺北旅遊網確認12/3～2027/1/1舉辦，園區燈飾分散觀賞；每日點燈與音樂會場次未公布，不當成集中散場。","grade":"A","category":"節慶／夜間燈飾"},{"date":"2026-12-06","time":"展期中・每日點燈時刻未公布","name":"2026臺北耶誕愛無限｜大安森林公園燈飾","place":"大安森林公園（大安區）","region":2,"venue":"","addr":"臺北市大安區新生南路二段1號","url":"https://www.travel.taipei/zh-tw/event-calendar/details/66401/","note":"臺北旅遊網確認12/3～2027/1/1舉辦，園區燈飾分散觀賞；每日點燈與音樂會場次未公布，不當成集中散場。","grade":"A","category":"節慶／夜間燈飾"},{"date":"2026-12-05","time":"展期中・每日點燈時刻未公布","name":"2026 公館聖誕季｜自來水園區","place":"自來水園區（中正區）","region":5,"venue":"","addr":"臺北市中正區思源街16號","url":"https://www.travel.taipei/zh-tw/event-calendar/details/66399/","note":"臺北旅遊網確認12/5～12/31在自來水園區設聖誕燈飾與日間花卉造景；每日營業與亮燈鐘點須依園區公告，分散進出。","grade":"A","category":"節慶／夜間燈飾"},{"date":"2026-12-06","time":"展期中・每日點燈時刻未公布","name":"2026 公館聖誕季｜自來水園區","place":"自來水園區（中正區）","region":5,"venue":"","addr":"臺北市中正區思源街16號","url":"https://www.travel.taipei/zh-tw/event-calendar/details/66399/","note":"臺北旅遊網確認12/5～12/31在自來水園區設聖誕燈飾與日間花卉造景；每日營業與亮燈鐘點須依園區公告，分散進出。","grade":"A","category":"節慶／夜間燈飾"}]);
+    var created=0,updated=0;
+    function panelOf(date){var btn=document.querySelector('#calendar .tab-day[data-date="'+date+'"]');return btn&&document.getElementById(btn.getAttribute('aria-controls'));}
+    function normalize(s){return String(s||'').normalize('NFKC').replace(/\s+/g,'').replace(/[：:、，,。、・·‧｜|《》「」『』\(\)（）—–-]/g,'').toLowerCase();}
+    function findMatching(date, title, time){
+      var p=panelOf(date);if(!p)return null;
+      var n=normalize(title),nm;
+      var cards=p.querySelectorAll('.event-stack > .event-card');
+      for(var i=0;i<cards.length;i++){
+        nm=normalize(cards[i].querySelector('.event-name')&&cards[i].querySelector('.event-name').textContent);
+        if(nm===n || (n.length>=15 && (nm.indexOf(n)>-1||n.indexOf(nm)>-1))) {
+          // 同名不同場必須留存，開始時間不同就不視為重複。
+          var t=(cards[i].querySelector('.time-text')||{}).textContent||'';
+          var inTime=String(time).match(/\b([01]?\d|2[0-3]):([0-5]\d)/),existingTime=t.match(/\b([01]?\d|2[0-3]):([0-5]\d)/);
+          if(inTime && existingTime && inTime[0]!==existingTime[0])continue;
+          return cards[i];
+        }
+      }
+      return null;
+    }
+    function link(to,url,label){if(!to||!url)return;var a=document.createElement('a');a.className='source-link';a.href=url;a.target='_blank';a.rel='noopener noreferrer';a.textContent=label||'官方來源 ↗';to.appendChild(a);}
+    rows.forEach(function(r,i){
+      var p=panelOf(r.date);if(!p)return;
+      var exists=findMatching(r.date,r.name,r.time);
+      if(exists){var n=exists.querySelector('.event-note');if(n&&r.note&&n.textContent.indexOf(r.note)<0)n.textContent+=' '+r.note;updated++;return;}
+      var card=document.createElement('article');card.id='ev-1130-cross-'+String(i+1).padStart(3,'0');card.className='event-card event-'+r.grade.toLowerCase();card.dataset.grade=r.grade;card.dataset.source='20261130_CROSS_VERIFIED';
+      if(r.venue&&Object.prototype.hasOwnProperty.call(VENUE_COORDS,r.venue))card.dataset.venue=r.venue;
+      var top=document.createElement('div');top.className='event-top';var tm=document.createElement('span');tm.className='time-text';tm.textContent=r.time;
+      var b=document.createElement('span');b.className='badge badge-'+r.grade.toLowerCase();b.textContent=r.grade==='A'?'A 官方／主辦':'B 新聞／待確認';top.append(tm,b);
+      var title=document.createElement('div');title.className='event-name';title.textContent=r.name;
+      var loc=document.createElement('div');loc.className='event-place';var dot=document.createElement('span');dot.className='place-dot';dot.setAttribute('aria-hidden','true');loc.append(dot,document.createTextNode(r.place));
+      var note=document.createElement('p');note.className='event-note';note.textContent=r.note;
+      var ft=document.createElement('div');ft.className='event-footer';link(ft,r.url,'官方／主辦／查核來源 ↗');
+      if(r.addr&&r.venue!==undefined){var nav=document.createElement('a');nav.className='nav-link';nav.textContent='📍 導航';nav.href='https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(r.addr)+'&travelmode=driving';nav.target='_blank';nav.rel='noopener noreferrer';ft.appendChild(nav);}
+      card.append(top,title,loc,note,ft);p.querySelector('.event-stack').appendChild(card);
+      var rp=document.getElementById('region-panel-'+r.region);if(rp)rp.setAttribute('data-event-refs',((rp.getAttribute('data-event-refs')||'')+' '+card.id).trim());created++;
+    });
+    function updateCard(date,needle,time,addition,source){
+      var p=panelOf(date);if(!p)return;Array.prototype.forEach.call(p.querySelectorAll('.event-card'),function(c){
+        var title=c.querySelector('.event-name');if(!title||title.textContent.indexOf(needle)<0)return;
+        if(time){var t=c.querySelector('.time-text');if(t)t.textContent=time;}
+        if(addition){var n=c.querySelector('.event-note');if(n&&!n.textContent.includes(addition))n.textContent+=' '+addition;}
+        if(source){var ft=c.querySelector('.event-footer');if(ft&& !Array.prototype.some.call(ft.querySelectorAll('a'),function(a){return a.href===source;}))link(ft,source,'11/30 核對來源 ↗');}
+        updated++;
+      });
+    }
+    // 元資料補正：原活動存在就修正，不創造重複的青山宮、Camp 與馬拉松卡片。
+    updateCard('2026-11-30','青山王祭正日遶境','09:00 陣頭／11:00 神轎（回駕未公布）','11/30 09:00～21:00環河南路／和平西路口往北，以及環河快速道路往南「下桂林路匝道」管制；16:00～24:00西園路／長沙街口往南、西園路／貴陽街口往北；路線周邊機動疏導，管制終點不是神轎回駕時刻。','https://www.cnma.org.tw/page/news/show.aspx?lang=TW&num=55186');
+    updateCard('2026-11-30','青山王祭爐主壇','16:00～21:00（最終日）','本日 A 區全天關閉，依現場分區公告；分散離場。','https://www.businessweekly.com.tw/style/blog/3023654');
+    updateCard('2026-12-05','Camp de Amigo','10:00～17:00（活動時段）','主辦活動時段10:00～17:00，屬戶外市集與音樂演出，非全部人潮同時散場。','https://www.huashan1914.com/exhibition/Camp%20de%20Amigo%20%E6%88%B6%E5%A4%96%E9%9F%B3%E6%A8%82%E7%A5%AD');
+    updateCard('2026-12-06','新北耶誕馬拉松','05:30 起跑・11:00前後陸續結束','官方起跑05:30。縣民大道二段（新府～新站）原新聞稿載「12/6 24:00～11:00」前後矛盾，未取得主管機關勘誤前不斷言00:00起封閉。其他賽道路段04:30～10:00分段管制，見官方公告。','https://www.ntpc.gov.tw/ch/home.jsp?dataserno=5b21e6afe50e0de92d62b89c880baf92&id=e8ca970cde5c00e1');
+    updateCard('2026-12-06','萌幻小鎮','11:00～21:00（德國市集最後一天）','德國經濟辦事處官網載12/6 11:00～21:00，非22:00。耶誕燈區另有自己的活動時段。','https://taiwan.ahk.de/tw/event-2026/2026-german-christmas-market-new-taipei-taipei-taoyuan');
+    updateCard('2026-12-05','MieAyaMyyuChanya','17:00 開始・散場未公布','更正：本場日期為12/05，不是11/05。',null);
+    // 針對新版本場館來源可能標題較簡短，主活動時段不篡改原晚場來源。
+    var trafficRoot=document.querySelector('#traffic .traffic-list');
+    if(trafficRoot){
+      var notices=[
+        ['t-1130-qing','11/30 青山王祭正日｜萬華環河快桂林路匝道','11/30（一）09:00～21:00／16:00～24:00','09:00～21:00環河南路／和平西路口往北及環河快速道路往南下桂林路匝道管制；16:00～24:00西園路／長沙街口往南、西園路／貴陽街口往北。萬華其他路段視遶境機動管制，不等於整區全線封閉。','https://www.cnma.org.tw/page/news/show.aspx?lang=TW&num=55186','2026-12-01T00:00'],
+        ['t-1130-cold','11/30～12/4 冷水坑至擎天崗施工｜108、小15公車改道','11/30（一）09:00～12/4（五）18:00','道路銑鋪施工期間108、小15取消冷水坑、天寶聖道宮雙向及擎天崗往北站位，改至冷水坑服務站；實際汽車車道通行以現場指揮為準，不寫成全線封閉。','https://www.gov.taipei/News_Content.aspx?n=F0DDAF49B89E9413&s=D990FA9FB43080F7&sms=72544237BBE4C5F6','2026-12-04T18:01'],
+        ['t-1130-baishatun','12/4～6 白沙屯媽祖三鶯贊境｜鶯歌／三峽機動疏導','12/4（五）08:00、12/5（六）08:00、12/6（日）起駕時間待廟方更新','12/4鶯歌鳳七路集合經鶯歌老街、三鶯大橋到三峽；12/5北大特區、三峽老街及清水祖師廟；12/6三角湧大橋、介壽路、中正路、佳興路。路關是行進方向，正式禁停與封路時刻尚未取得，請依現場。','https://www.baishatunmazu.org.tw/news-detail.php?id=n_20261126_1989','2026-12-07T00:00'],
+        ['t-1130-marathon','12/6 新北耶誕馬拉松｜起跑05:30・注意官方時間文字矛盾','12/6（日）05:30起跑；其餘段04:30～10:00','縣民大道二段新府～新站往臺北方向全線封閉，官方原稿卻寫「12/6 24:00～11:00」，無法依字面解讀為確定起始鐘點；待主管機關勘誤。縣民大道二、三段及華翠橋往臺北方向內線、環河西路四段等另有04:30～10:00分段管制。','https://www.ntpc.gov.tw/ch/home.jsp?dataserno=5b21e6afe50e0de92d62b89c880baf92&id=e8ca970cde5c00e1','2026-12-06T12:00']
+      ];
+      notices.forEach(function(q){if(document.getElementById(q[0]))return;var c=document.createElement('article');c.id=q[0];c.className='traffic-card';c.dataset.source='20261130_CROSS_VERIFIED';c.setAttribute('data-visible-until',q[5]);
+        var head=document.createElement('div');head.className='traffic-head';var ico=document.createElement('span');ico.className='traffic-icon';ico.textContent='!';ico.setAttribute('aria-hidden','true');var h=document.createElement('h3');h.textContent=q[1];head.append(ico,h);
+        var tag=document.createElement('p');tag.className='traffic-status';tag.textContent='官方公告／現場指揮';var tm=document.createElement('p');tm.className='traffic-time';tm.textContent=q[2];var body=document.createElement('p');body.className='traffic-body';body.textContent=q[3];var ft=document.createElement('div');ft.className='event-footer';link(ft,q[4],'道路／路關來源 ↗');c.append(head,tag,tm,body,ft);trafficRoot.prepend(c);
+      });
+    }
+    // 首屏同步顯示本週真正需要避開的交通影響，保留原重要卡與跨日淘汰機制。
+    var urgentLinks=document.querySelector('#urgent-traffic .urgent-links');
+    if(urgentLinks){
+      [
+        ['#t-1130-qing','11/30 青山王祭正日・萬華環河快匝道','09:00～21:00／16:00～24:00，環河快桂林路匝道等分段管制','2026-12-01T00:00'],
+        ['#t-1130-cold','11/30～12/4 冷水坑→擎天崗施工','108、小15改道至12/4 18:00；汽車通行依現場','2026-12-04T18:01'],
+        ['#t-1130-baishatun','12/4～6 白沙屯媽祖三鶯贊境','鶯歌／三峽移動式遶境，逐路段封閉時刻未公布','2026-12-07T00:00'],
+        ['#t-1130-marathon','12/6 新北耶誕馬拉松・板橋封路','05:30起跑，04:30～10:00部分路段管制；另有官方時間文字矛盾','2026-12-06T12:00']
+      ].reverse().forEach(function(item){
+        if(urgentLinks.querySelector('a[href="'+item[0]+'"]'))return;
+        var a=document.createElement('a');a.className='urgent-link';a.href=item[0];a.setAttribute('data-visible-until',item[3]);
+        var strong=document.createElement('strong');strong.textContent=item[1];var small=document.createElement('small');small.textContent=item[2];a.append(strong,small);urgentLinks.prepend(a);
+      });
+    }
+    // 前10限定這星期六12/05、週日12/06，不混進平日或已過的11/28、11/29。
+    var ranks=[
+      ['12/6（日）21:30～22:30（觀察窗）','台北小巨蛋・阿信','官方19:00開演，場館預計22:00結束，萬人級容量不等於實到；外圍合法停靠，留意人流分批。','臺北小巨蛋'],
+      ['12/5（六）21:00～22:00（觀察窗）','台北小巨蛋・劉若英','官方18:30開演、預計21:30結束；散場人潮集中，請依場館人車分流與即時路況。','臺北小巨蛋'],
+      ['12/5（六）17:30～19:30','花博圓山園區・G-EIGHT＋咖啡節','G-EIGHT遊戲展19:00閉展，咖啡節與農民市集分批結束；適合觀察外圍合法載客點。','花博公園圓山園區'],
+      ['12/5（六）21:00～23:00','板橋新北市民廣場・德國耶誕市集','市集22:00結束、耶誕燈區另持續至23:00；非單一散場，與板橋車站晚間活動疊加。','新北市民廣場'],
+      ['12/5（六）20:00～21:30（推估）','北流表演廳・JANNABI','18:00開演，未公布正式散場；與園區其他活動相鄰，可留意南港車站外圍合法上下客區。','臺北流行音樂中心'],
+      ['12/6（日）15:30～17:00','南港展覽館1館・醫療科技展閉展','官方最後一日16:00閉展；醫界商務客與撤展分批離場，非集中散場。','南港展覽館1館'],
+      ['12/5（六）16:30～18:30','華山1914・東北遊樂日／紙博／戶外音樂祭','日本東北遊樂日18:00閉展、戶外音樂祭17:00活動結束，另有紙博；同園區分散離場，不重複加總。','華山1914文化創意產業園區'],
+      ['12/6（日）08:00～11:00（分批）','板橋新北耶誕馬拉松接力賽','05:30起跑、賽道至上午分段交管；接送務必避開華翠橋與縣民大道管制，勿將跑者視為同時散場。','新北市民廣場'],
+      ['12/5（六）21:00～22:00（推估）','新莊 Zepp New Taipei・高明駿','19:00開演，正式結束未公布；新莊宏匯廣場周邊候客以合法停靠為前提。','Zepp New Taipei'],
+      ['12/6（日）19:30～21:00（推估）','新莊 Zepp New Taipei・angela','18:00開演，正式散場未公布；請以即時資訊調整、避免在主出入口違規排隊。','Zepp New Taipei']
+    ];
+    var list=document.querySelector('#top10 .rank-list');
+    if(list){list.replaceChildren();ranks.forEach(function(r,i){
+      var c=document.createElement('article');c.className='rank-card';c.dataset.week='2026-12-05_2026-12-06';
+      var top=document.createElement('div');top.className='rank-top';var num=document.createElement('span');num.className='rank-num';num.textContent=String(i+1).padStart(2,'0');var cred=document.createElement('span');cred.className='rank-cred';cred.textContent=r[0].indexOf('推估')>-1?'推估觀察／非保證散場':'官方活動／營運觀察';top.append(num,cred);
+      var time=document.createElement('div');time.className='rank-time';var st=document.createElement('strong');st.textContent=r[0];time.appendChild(st);
+      var place=document.createElement('div');place.className='rank-location';place.textContent=r[1];var reason=document.createElement('p');reason.className='rank-reason';reason.textContent=r[2];
+      var navBox=document.createElement('div');navBox.className='rank-navigation';var nav=document.createElement('a');nav.className='nav-link';nav.href='https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(r[3])+'&travelmode=driving';nav.textContent='📍 導航';nav.target='_blank';nav.rel='noopener noreferrer';navBox.appendChild(nav);
+      c.append(top,time,place,reason,navBox);list.appendChild(c);
+    });}
+    var intro=document.querySelector('#top10 .section-intro');if(intro)intro.textContent='本週前10名只評估12/5（六）與12/6（日），11/30～12/4另列每日活動。排名是候客觀察窗口，官方活動結束不等於保證散場，預估時間均明確標示。';
+    var head=document.querySelector('#top10 h2');if(head)head.textContent='12/5～12/6 最值得跑的 10 個時段';
+    var chip=document.querySelector('.update-stamp time');if(chip){chip.textContent='最後更新11/30｜12/5～6週末排行';chip.setAttribute('datetime','2026-11-30');}
+    var foot=document.querySelector('.footer-fine');if(foot)foot.textContent='資訊更新：2026/11/30（臺灣時間）｜三份補查交叉比對、官方來源優先；已取消、散場未公布與道路管制分別標示。© 2026 跑車人生記帳本 · VIP 專屬';
+    var rintro=document.querySelector('#traffic .section-intro');if(rintro)rintro.textContent='11/30～12/6最新交通提醒：青山王祭、冷水坑施工、白沙屯三鶯遶境、新北耶誕馬拉松；所有時刻以官方公告及現場指揮為準。';
+    var ids=[];document.querySelectorAll('#calendar .day-panels .tab-panel').forEach(function(p){var count=p.querySelector('.panel-intro span'),stack=p.querySelector('.event-stack');if(count&&stack)count.textContent='共 '+stack.querySelectorAll(':scope > .event-card').length+' 筆活動資訊';});
+    document.querySelectorAll('#areas .region-panels .tab-panel').forEach(function(p){var st=p.querySelector('.event-stack');if(st)st.replaceChildren();p.removeAttribute('data-rendered');});
+    document.documentElement.setAttribute('data-crosschecked-date','2026-11-30');
+    console.info('[people-flow] 2026/11/30 update',created,'new card(s),',updated,'existing card update(s)');
+  }
+  mergeNov30VerifiedDailyUpdates();
+
   syncVenueTrafficButtons();
 
 
@@ -3366,7 +3485,7 @@ var footerFine=document.querySelector('.footer-fine');if(footerFine)footerFine.t
     var areaIntro = document.querySelector('#areas .section-intro');
     if (areaIntro) areaIntro.textContent='依區域查看 '+range+' 的活動。已過期的銜接日會自動隱藏。';
     var trafficIntro = document.querySelector('#traffic .section-intro');
-    if (trafficIntro) trafficIntro.textContent='查看 '+range+' 的道路管制：青山王祭路關、Garmin Run 清晨動線及板橋耶誕城禁左轉等；尚無官方逐路段封閉時刻時不應推測。';
+    if (trafficIntro) trafficIntro.textContent='查看 '+range+' 的道路管制：青山王祭正日、冷水坑施工、白沙屯三鶯路關、新北耶誕馬拉松及耶誕城常態禁停；未查明路段不視為全線封閉。';
     var auditChips = document.querySelectorAll('#audit-notes .hero-chip');
     auditChips.forEach(function(chip){if(/11\/15|8 天銜接/.test(chip.textContent)){chip.hidden=hide}});
     var auditSummary = document.getElementById('new-events-highlight');
@@ -3543,7 +3662,7 @@ var footerFine=document.querySelector('.footer-fine');if(footerFine)footerFine.t
       var anyVisible=Array.prototype.some.call(urgent.querySelectorAll('.urgent-link'),function(a){return !a.hidden});
       urgent.hidden=!anyVisible;
       var title=document.getElementById('urgent-traffic-title');
-      if(title) title.textContent=now.date>='2026-11-22' ? '11/27～12/6 重要交通提醒' : (now.date>='2026-11-16' ? '跨日封街｜八德路至 11/16 02:00' : (now.date>='2026-11-15' ? '11/15（日）仍有效的跨日交管' : '11/14（六）重要交通管制'));
+      if(title) title.textContent=now.date>='2026-11-22' ? '11/30～12/6 重要交通提醒' : (now.date>='2026-11-16' ? '跨日封街｜八德路至 11/16 02:00' : (now.date>='2026-11-15' ? '11/15（日）仍有效的跨日交管' : '11/14（六）重要交通管制'));
     }
   }
   function layoutVisibleDateTabs() {
