@@ -1418,6 +1418,7 @@ function rollDayOver(P){
   if(state.dailyMeta[N] && state.dailyMeta[N].activeShiftStart) return false;
   dm(P);
   var nm = dm(N), from = shiftFromOf(P, pm), onBrk = !!(pm.onBreak && pm.breakStart), contFrom = 0;
+  var brkReal = onBrk ? breakStartOf(P, pm) : 0;
   if(onBrk) pm.breakMs += Math.max(0, B - pm.breakStart);
   else if(pm.segmentStart){
     contFrom = Math.max(+pm.segmentStart, +pm.restResetAt||0);
@@ -1425,8 +1426,8 @@ function rollDayOver(P){
   }
   pm.activeShiftStart = null; pm.segmentStart = null; pm.onBreak = false; pm.breakStart = null;
   nm.activeShiftStart = B; nm.shiftFrom = from; nm.carryAt = B; nm.carryMs = shiftPartMs(P, pm, from);
-  if(onBrk){ nm.onBreak = true; nm.breakStart = B; nm.segmentStart = null; delete nm.contFrom; }
-  else { nm.onBreak = false; nm.breakStart = null; nm.segmentStart = B; punchLog(nm, 'i', B); if(contFrom) nm.contFrom = contFrom; else delete nm.contFrom; }
+  if(onBrk){ nm.onBreak = true; nm.breakStart = B; nm.segmentStart = null; delete nm.contFrom; nm.carryBrk = brkReal; }
+  else { delete nm.carryBrk; nm.onBreak = false; nm.breakStart = null; nm.segmentStart = B; punchLog(nm, 'i', B); if(contFrom) nm.contFrom = contFrom; else delete nm.contFrom; }
   if(+pm.restSnoozeUntil > (+nm.restSnoozeUntil||0)) nm.restSnoozeUntil = +pm.restSnoozeUntil;
   if(pm.dayLongWarned) nm.dayLongWarned = true;
   return true;
@@ -1445,10 +1446,54 @@ function rollShiftOver(){
   save();
   return true;
 }
+/* ---------- 休息中忘了下班 (A+B, 11/30) ----------
+   A break left running over the boundary is carried like work is (rollDayOver): the day before is charged the break up to
+   B, the new day goes on "休息中" from B. carryBrk keeps where the break really began (a carried-in day: the break
+   began before it, so it is kept through each carry). A 下班打卡 in a break asks (endAskInfo) once the break is over
+   BREAK_ASK_MIN or crossed a boundary, and an end before B gives the charged break back (uncarryShift). */
+var BREAK_ASK_MIN = 180;          // 下班 while on a break this long asks whether it was forgotten (11/30: 3 小時 — a meal with friends or a nap in the car runs past 2)
+var BREAK_NUDGE_MIN = 180;        // opening the ledger on a break this long asks whether it is over
+var BREAK_NUDGE_SNOOZE_MIN = 60;  // after that question, not again for this long
+// has anything been recorded since ts (a fare, an expense, a cancel, a trip under way)
+function actSince(ts){
+  var hit = false;
+  (state.records||[]).forEach(function(r){ if(r && ((+r.ts>=ts && !(r.ts && businessDayOf(+r.ts)!==r.date)) || (r.dropoff && +r.dropoff.ts>=ts) || (r.pickup && +r.pickup.ts>=ts))) hit = true; });
+  (state.expenses||[]).forEach(function(e){ if(e && +e.ts>=ts && !(e.ts && businessDayOf(+e.ts)!==e.date)) hit = true; });
+  (state.cancels||[]).forEach(function(c){ if(c && +c.cancelAt>=ts) hit = true; });
+  (state.pendingTrips||[]).forEach(function(p){ if(p && ((p.dropoff && +p.dropoff.ts>=ts) || (p.pickup && +p.pickup.ts>=ts))) hit = true; });
+  if(state.activeTrip && state.activeTrip.pickup && +state.activeTrip.pickup.ts>=ts) hit = true;
+  return hit;
+}
+// when the break running on day d really began (0: not on a break): a carried-in break began before the boundary
+function breakStartOf(d, m){
+  m = m || (state.dailyMeta||{})[d];
+  if(!m || !m.onBreak || !m.breakStart) return 0;
+  if(!carriedOpen(d, m) || +m.breakStart!==+m.carryAt) return +m.breakStart;
+  var B = +m.carryAt, P = addDays(d, -1), pm = (state.dailyMeta||{})[P];
+  if(+m.carryBrk>0) return Math.min(B, +m.carryBrk);
+  // a ledger carried before carryBrk existed: the day before logged the break's start as its last 休息開始
+  var best = 0, lo = dayStartTs(P);
+  if(pm && Array.isArray(pm.punch)) pm.punch.forEach(function(p){ if(Array.isArray(p) && p[1]==='o' && +p[0]>=lo && +p[0]<=B && +p[0]>best) best = +p[0]; });
+  return best || B;
+}
+// the earliest time a 下班 can be put at on a break: where the break began, unless something was recorded since the boundary
+function breakFloor(d, m){
+  m = m || (state.dailyMeta||{})[d];
+  var f = breakStartOf(d, m);
+  if(f && carriedOpen(d, m) && +m.breakStart===+m.carryAt && f<+m.carryAt && actSince(+m.carryAt)) f = +m.carryAt;
+  return f;
+}
 // a carried shift ended before the boundary (a 下班打卡 forgotten, nothing done since): the part from B is taken off the
 // new day and the day before ends at E. Only called when nothing at all was recorded from B on (see endShiftAt).
 function uncarryShift(N, E){
   var nm = state.dailyMeta[N], P = addDays(N, -1), pm = dm(P), B = +nm.carryAt;
+  if(nm.onBreak){
+    // a break carried over: the break charged to the day before from B back to E is given back
+    pm.breakMs = Math.max(0, (+pm.breakMs||0) - (B - E));
+    nm.activeShiftStart = null; nm.segmentStart = null; nm.onBreak = false; nm.breakStart = null;
+    delete nm.shiftFrom; delete nm.carryAt; delete nm.carryMs; delete nm.contFrom; delete nm.carryBrk;
+    return P;
+  }
   if(Array.isArray(nm.punch)) nm.punch = nm.punch.filter(function(p){ return !(Array.isArray(p) && p[1]==='i' && +p[0]===B); });
   nm.activeShiftStart = null; nm.segmentStart = null; nm.onBreak = false; nm.breakStart = null;
   delete nm.shiftFrom; delete nm.carryAt; delete nm.carryMs; delete nm.contFrom;
@@ -1465,6 +1510,7 @@ function endShiftAt(d, E){
   dm(d);
   for(var i=0; i<60 && E > dayStartTs(addDays(d, 1)); i++){ var n = addDays(d, 1); if(!rollDayOver(d)) break; d = n; m = state.dailyMeta[d]; }
   if(carriedOpen(d, m) && !m.onBreak && +m.segmentStart===+m.carryAt && E < +m.carryAt) return uncarryShift(d, E);
+  if(carriedOpen(d, m) && m.onBreak && +m.breakStart===+m.carryAt && E < +m.carryAt){ E = Math.max(E, breakFloor(d, m)); if(E < +m.carryAt) return uncarryShift(d, E); }
   if(m.onBreak && m.breakStart) m.breakMs += Math.max(0, E - m.breakStart);
   else if(m.segmentStart){ m.workedMs += Math.max(0, E - m.segmentStart); punchLog(m, 'o', Math.max(E, +m.segmentStart)); }
   m.activeShiftStart = null; m.segmentStart = null; m.onBreak = false; m.breakStart = null;
@@ -1485,12 +1531,14 @@ function shiftLastAct(d){
   (state.records||[]).forEach(function(r){
     if(!r) return;
     var dt = r.dropoff && +r.dropoff.ts;
-    see(r.ts, dt && +r.ts-dt>=0 && +r.ts-dt<=15*60000 ? '下車' : '記帳');
+    // a fare filled in afterwards (its 記帳 time falls on another business day than the day it belongs to: 歷史 補登) is no
+    // activity of the shift now open; the times of its trip (下車, 上車, 接單) still are
+    if(!(r.ts && businessDayOf(+r.ts)!==r.date)) see(r.ts, dt && +r.ts-dt>=0 && +r.ts-dt<=15*60000 ? '下車' : '記帳');
     if(dt) see(dt, '下車');
     if(r.pickup) see(r.pickup.ts, '上車');
     if(r.accept) see(r.accept.ts, '接單');
   });
-  (state.expenses||[]).forEach(function(e){ if(e) see(e.ts, '記支出'); });
+  (state.expenses||[]).forEach(function(e){ if(e && !(e.ts && businessDayOf(+e.ts)!==e.date)) see(e.ts, '記支出'); });
   (state.cancels||[]).forEach(function(c){ if(c) see(c.cancelAt, '取消'); });
   (state.pendingTrips||[]).forEach(function(p){ if(p && p.dropoff) see(p.dropoff.ts, '下車'); if(p && p.pickup) see(p.pickup.ts, '上車'); });
   if(state.activeTrip && state.activeTrip.pickup) see(state.activeTrip.pickup.ts, '上車');
@@ -1513,7 +1561,13 @@ function mdhm(ts){ var d = new Date(ts); return (d.getMonth()+1)+'/'+d.getDate()
 // and nothing done for EMPTY_GAP_CAP_MIN. force: asked for (the link on the 上班太久 reminder), no thresholds.
 function endAskInfo(t, now, force){
   var m = (state.dailyMeta||{})[t]; if(!m || !m.activeShiftStart) return null;
-  if(m.onBreak && !force) return null;   // the end time of a break changes no work hours
+  if(m.onBreak && m.breakStart){
+    // 休息中忘了下班: a break over BREAK_ASK_MIN, or one carried over the boundary, asks; so does the link on the 上班太久 reminder.
+    // The break itself is no work, but its length is: an end put back to where it began gives the break back.
+    var bAt = breakStartOf(t, m);
+    if(!force && !carriedOpen(t, m) && now - bAt < BREAK_ASK_MIN*60000) return null;
+    return {day:t, from:shiftFromOf(t, m), last:Math.min(Math.max(breakFloor(t, m), bAt), now), what:'休息', now:now, brk:true, brkAt:Math.min(bAt, now)};
+  }
   var worked = (+m.workedMs||0) + (m.segmentStart ? now - m.segmentStart : 0) + carriedMs(t, m);
   var lim = (uiShow('restRemind') && restDayHours()>0) ? restDayHours() : 12;
   var la = shiftLastAct(t);
@@ -1523,6 +1577,7 @@ function endAskInfo(t, now, force){
 var endAsk = null;
 function openEndAsk(a){
   endAsk = a;
+  if(a.brk){ openBreakEndAsk(a); return; }
   var hrs = (a.now - a.from)/3600000;
   var h = '<div class="modal-title">這一班從 '+mdhm(a.from)+' 到現在 '+fmtHM(hrs)+'<button class="close" data-act="close-modal">'+ICON_CLOSE+'</button></div>';
   h += '<div style="font-size:13.5px;line-height:1.7;margin-bottom:12px">最後一筆是 <b>'+hhmm(a.last)+'</b> '+esc(a.what)+'。是不是忘了按下班打卡?</div>';
@@ -1535,6 +1590,40 @@ function openEndAsk(a){
   h += '<div style="font-size:11.5px;color:var(--text-muted);margin-top:10px;line-height:1.6">按了「休息」的時間不算工時;沒按休息就算在工時裡(時薪含空檔、等單)。長時間停下來休息,記得按「休息」。</div>';
   openModal(h);
 }
+// 下班打卡 while on a break (endAskInfo → brk): the shift most likely ended where the break began
+function openBreakEndAsk(a){
+  var h = '<div class="modal-title">你從 '+mdhm(a.brkAt)+' 休息到現在 '+fmtHM((a.now - a.brkAt)/3600000)+'<button class="close" data-act="close-modal">'+ICON_CLOSE+'</button></div>';
+  h += '<div style="font-size:13.5px;line-height:1.7;margin-bottom:12px">按了「休息」之後一直沒有按「休息結束」。是不是那時候就下班了,忘了按下班打卡?</div>';
+  h += '<div class="btn-row" style="flex-direction:column;gap:8px">';
+  h += '<button class="btn btn-primary" style="width:100%" data-act="co-end:last">'+hhmm(a.last)+' 就下班了</button>';
+  h += '<button class="btn" style="width:100%" data-act="co-end:now">現在下班(休息算到現在)</button></div>';
+  h += '<details style="margin-top:10px"><summary style="cursor:pointer;font-size:13.5px;font-weight:700;color:var(--accent)">選別的時間</summary>';
+  h += '<div class="form-row" style="margin-top:8px"><label>實際下班時間('+hhmm(a.last)+' 到現在)</label><input type="datetime-local" id="f-co-end" min="'+dtLocal(a.last)+'" max="'+dtLocal(a.now)+'" value="'+dtLocal(a.last)+'"></div>';
+  h += '<div class="btn-row"><button class="btn btn-primary" data-act="co-end:pick">用這個時間下班</button></div></details>';
+  h += '<div style="font-size:11.5px;color:var(--text-muted);margin-top:10px;line-height:1.6">休息時間不算工時,選「'+hhmm(a.last)+' 就下班了」的話,這段休息會一起拿掉,不會變成很長的休息時間。</div>';
+  openModal(h);
+}
+// opening the ledger on a break that has run long: asks once (again after BREAK_NUDGE_SNOOZE_MIN), never decides for the driver
+var brkNudgeUntil = 0;
+function checkBreakNudge(){
+  if(document.visibilityState==='hidden' || document.getElementById('modalBody') || !uiOn('shift')) return;
+  if(rollShiftOver()) renderAll();
+  var t = todayStr(), m = (state.dailyMeta||{})[t], now = Date.now();
+  if(!m || !m.activeShiftStart || !m.onBreak || !m.breakStart || now < brkNudgeUntil) return;
+  var at = breakStartOf(t, m);
+  if(now - at < BREAK_NUDGE_MIN*60000) return;
+  brkNudgeUntil = now + BREAK_NUDGE_SNOOZE_MIN*60000;
+  var h = '<div class="modal-title">☕ 休息很久了<button class="close" data-act="close-modal">'+ICON_CLOSE+'</button></div>';
+  h += '<div style="font-size:13.5px;line-height:1.75;margin-bottom:14px">'+nickCall()+'你從 <b>'+mdhm(at)+'</b> 休息到現在 <b>'+fmtHM((now - at)/3600000)+'</b> 了,要結束休息嗎?</div>';
+  h += '<div class="btn-row" style="flex-direction:column;gap:8px">';
+  h += '<button class="btn btn-primary" style="width:100%" data-act="break-end:m">結束休息,繼續上班</button>';
+  h += '<button class="btn" style="width:100%" data-act="co-ask">其實已經下班了</button>';
+  h += '<button class="btn btn-ghost" style="width:100%" data-act="close-modal">繼續休息</button></div>';
+  h += '<div style="font-size:11px;color:var(--text-muted);margin-top:8px;line-height:1.6">選「繼續休息」的話,'+BREAK_NUDGE_SNOOZE_MIN+' 分鐘內不會再問。</div>';
+  openModal(h);
+}
+setTimeout(checkBreakNudge, 4500);   // opening the ledger counts as a check
+document.addEventListener('visibilitychange', function(){ if(document.visibilityState==='visible') setTimeout(checkBreakNudge, 2500); });
 // 下班打卡 at E (now, or the time chosen when asked); the report opens for the day the shift ended on
 function doClockOut(E){
   if(state.pendingAccept) state.pendingAccept = null;
@@ -1585,7 +1674,9 @@ function openNextMissingKmOrClose(){
 function openStaleShiftModal(dateStr){
   var h = '<div class="modal-title">補登下班時間<button class="close" data-act="close-modal">'+ICON_CLOSE+'</button></div>';
   // the default is the shift's last activity (11/22: no longer 23:59, which dropped the hours after midnight)
-  var la = shiftLastAct(dateStr), from = shiftFromOf(dateStr);
+  var la = shiftLastAct(dateStr), from = shiftFromOf(dateStr), sm = (state.dailyMeta||{})[dateStr];
+  var bf = (sm && sm.onBreak && sm.breakStart) ? breakFloor(dateStr, sm) : 0;   // on a break: where it began
+  if(bf && la.what==='休息') la = {ts:bf, what:'休息'};
   h += '<div style="font-size:13px;color:var(--text-muted);margin-bottom:14px;line-height:1.6">系統發現 <b style="color:var(--text)">'+dateStr+'</b> 有上班打卡,但沒有下班打卡,那天的工時一直沒有結算。請補選實際的下班時間,系統才會把那天的工時算進去(否則那天的工時、時薪都會少算)。'+
     (from ? '<br>這一班從 <b style="color:var(--text)">'+mdhm(from)+'</b> 開始'+(la.ts>from ? ',最後一筆是 <b style="color:var(--text)">'+mdhm(la.ts)+'</b> '+esc(la.what)+',先幫你填這個時間' : '')+'。' : '')+'</div>';
   h += '<div class="form-row"><label>實際下班時間</label><input type="datetime-local" id="f-stale-endtime" value="'+(from ? dtLocal(Math.min(la.ts, Date.now())) : dateStr+'T23:59')+'" max="'+dtLocal(Date.now())+'"></div>';
@@ -1601,7 +1692,21 @@ var analyticsDay = todayStr();
 var lastSubBreakdown = [];
 var customFrom = todayStr();
 var customTo = todayStr();
-function currentEntryDate(){ return currentTab==='history' ? selectedDay : todayStr(); }
+/* 營業日換了、記帳本一直開著 (11/30): the day views that were on "today" (歷史 selectedDay, 分析 analyticsDay) go to the new today,
+   so a fare, a cancel or an expense made from 歷史 after the boundary is not put on the day that just ended. A day the driver
+   went back to on purpose stays where it is. Checked when an entry's day is asked for, when the ledger comes back to the front
+   and by the minute timer; the screen is redrawn by the last two (dayMoved) unless a window is open. */
+var lastTodayStr = todayStr(), dayMoved = false;
+function followDay(){
+  var t = todayStr(); if(t===lastTodayStr) return;
+  var old = lastTodayStr; lastTodayStr = t; dayMoved = true;
+  if(selectedDay===old){
+    selectedDay = t;
+    if(monthKeyOf(old)!==monthKeyOf(t) && uiMonth.getFullYear()===+old.slice(0,4) && uiMonth.getMonth()===+old.slice(5,7)-1){ uiMonth = new Date(t+'T00:00:00'); uiMonth.setDate(1); }
+  }
+  if(analyticsDay===old) analyticsDay = t;
+}
+function currentEntryDate(){ followDay(); return currentTab==='history' ? selectedDay : todayStr(); }
 
 /* ---------- fee / net revenue ---------- */
 function weekStartOf(dateStr){
@@ -10340,6 +10445,9 @@ function saveIncome(key, editId){
     } else rec.bonusType = grab('chip-bonusType');
   }
   if(!def.tipOnly) applyTripChoiceOnSave(rec);
+  // 以下車時間為準 (11/30): a new fare of a linked trip belongs to the business day of its 下車, whenever and from wherever it is
+  // filled in (after the boundary, or the next day from 歷史). Editing a saved fare never moves it.
+  if(!existing && rec.dropoff && +rec.dropoff.ts>0) rec.date = businessDayOf(+rec.dropoff.ts);
   var cmpEl = document.getElementById('f-camp');
   if(cmpEl){
     rec.tripBonus = cmpEl.checked ? (+cmpEl.getAttribute('data-amt')||0) : undefined;
@@ -11078,7 +11186,9 @@ function restHours(){ return state.restHours>0 ? +state.restHours : 2; }
 function restDayHours(){ return state.restDayHours!=null ? +state.restDayHours : 12; }
 function checkRestReminder(){
   if(document.visibilityState==='hidden') return;
-  if(rollShiftOver() && typeof renderAll==='function') renderAll();   // the boundary passed while the ledger was open
+  followDay();
+  var dayMv = dayMoved && !document.getElementById('modalBody'); if(dayMv) dayMoved = false;
+  if((rollShiftOver() || dayMv) && typeof renderAll==='function') renderAll();   // the boundary passed while the ledger was open
   if(!uiShow('restRemind') || document.getElementById('modalBody')) return;
   var t = todayStr(), m = dm(t), now = Date.now();
   if(!m.activeShiftStart) return;
@@ -12583,12 +12693,13 @@ function openSettingsModal(){
   paintIconFields();
   settingsSnap = settingsSnapshot();
 }
-var APP_VERSION = '2026.11.27.6';
+var APP_VERSION = '2026.11.27.8';
 // what changed, newest first: [the version it arrived in, text, 'app' = only shown in the installed app].
 // A driver sees only the lines newer than the version they last saw. Fixes they would not notice one by one are
 // summed up in one short line, so drivers still see the app is looked after: 雲端同步更穩定 / 系統除錯優化 /
 // 備份功能優化 / 分析功能優化 / 記帳功能優化 / 設定功能優化 (add a few words on what got better when it helps).
 var WHATS_NEW = [
+  ['2026.11.27.7', '☕ 按了「休息」忘了按下班的情形:休息超過 3 小時再按下班,會問你是不是那時候就下班了,選「22:40 就下班了」就不會多出一大段休息時間(睡過營業日分界的也會把多算的休息還回去);打開記帳本時,休息已經超過 3 小時,也會問你要不要結束休息。都是問你,不會自己決定'],
   ['2026.11.27.5', '⏱️ 歷史頁補填工時、休息時間改成「幾小時」「幾分」兩格,不用再自己換算成小數:8 小時 20 分就填 8 和 20,分超過 59 會自動進位。以前填的照樣帶出來', '', {tab:'history', find:'休息時間', day:true}],
   ['2026.11.27.4', '🧭 新增「儀表板讀數」(免費,預設關閉,到 ⚙️ 功能開關打開):上班、下班打卡時各抄一次儀表板里程,App 幫你算今天開了幾公里(含空車、等單),每公里實收就算得出來;上班會先填好上次下班的數字,沒開過車直接按確定。加油時勾「這次有加滿」並填里程,每公升可跑改用加滿到加滿算。不用定位、不耗電', '', {set:'features'}],
   ['2026.11.27.3', '📄 新增「逐筆明細 CSV」(免費):每一筆收入、取消費、支出各一列,可以交給記帳士或用 Excel 自己算;匯出前會先讓你看欄位和合計,位置和備註預設不匯出。要還原帳本請用備份檔', '', {set:'cloud'}],
@@ -13899,6 +14010,7 @@ document.addEventListener('click', function(e){
   var t = e.target.closest('[data-act]');
   if(!t) return;
   if(ledgerBusy()){ ledgerBusyNotice(); return; }
+  followDay();   // the business day may have changed since the last tap: the day views follow first, then this tap picks its own day
   var act = t.getAttribute('data-act');
   var parts = act.split(':');
   var cmd = parts[0], arg = parts.slice(1).join(':');
@@ -13961,7 +14073,7 @@ document.addEventListener('click', function(e){
     var staleEndTs = new Date(staleVal).getTime();
     var staleMeta = state.dailyMeta[arg];
     if(!staleMeta || !staleMeta.activeShiftStart){ openNextMissingKmOrClose(); return; }
-    var staleStartRef = (staleMeta.onBreak && staleMeta.breakStart) ? staleMeta.breakStart : staleMeta.segmentStart;
+    var staleStartRef = (staleMeta.onBreak && staleMeta.breakStart) ? breakFloor(arg, staleMeta) : staleMeta.segmentStart;
     // a carried shift may end before its boundary when nothing was done after it (the part from the boundary is given back)
     var staleLo = staleStartRef;
     if(carriedOpen(arg, staleMeta) && !staleMeta.onBreak){ var staleLa = shiftLastAct(arg).ts; if(staleLa < staleLo) staleLo = Math.floor(staleLa/60000)*60000; }
@@ -14032,7 +14144,7 @@ document.addEventListener('click', function(e){
     else if(arg==='pick'){
       var eVal = (document.getElementById('f-co-end')||{}).value, eTs = eVal ? new Date(eVal).getTime() : NaN;
       if(isNaN(eTs)){ alert('請選擇下班時間。'); return; }
-      if(eTs < Math.floor(ea.last/60000)*60000){ alert('下班時間不能早於最後一筆('+hhmm(ea.last)+'),請重新選擇。'); return; }
+      if(eTs < Math.floor(ea.last/60000)*60000){ alert('下班時間不能早於'+(ea.brk ? '休息開始' : '最後一筆')+'('+hhmm(ea.last)+'),請重新選擇。'); return; }
       if(eTs > eNow+60000){ alert('下班時間不能比現在晚,請重新選擇。'); return; }
       eEnd = Math.min(Math.max(eTs, ea.last), eNow);
     }
@@ -14065,6 +14177,7 @@ document.addEventListener('click', function(e){
   }
   else if(cmd==='break-end'){
     rollShiftOver();
+    if(arg==='m' && document.getElementById('modalBody')) closeModal();
     var m4 = dm(todayStr());
     if(m4.onBreak && m4.breakStart){
       var now4 = Date.now(); m4.breakMs += (now4-m4.breakStart); m4.breakStart=null; m4.onBreak=false; m4.segmentStart=now4; punchLog(m4, 'i', now4);
@@ -14762,7 +14875,12 @@ detectAppEnv().then(function(env){
   setTimeout(hotSharePush, 6000);
 });
 rollShiftOver();   // before looking for a forgotten 下班打卡: a shift open since yesterday is carried, not forgotten
-document.addEventListener('visibilitychange', function(){ if(document.visibilityState==='visible' && rollShiftOver()) renderAll(); });
+document.addEventListener('visibilitychange', function(){
+  if(document.visibilityState!=='visible') return;
+  followDay();
+  var dayMv = dayMoved && !document.getElementById('modalBody'); if(dayMv) dayMoved = false;
+  if(rollShiftOver() || dayMv) renderAll();
+});
 function startPrompts(){
   var _staleShiftDate = findStaleOpenShiftDate();
   if(_staleShiftDate){ openStaleShiftModal(_staleShiftDate); }
