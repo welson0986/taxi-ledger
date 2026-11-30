@@ -2021,7 +2021,7 @@ function describeRecord(r){
   if(r.subPlatform) parts.push('→'+r.subPlatform);
   if(r.fareType) parts.push(r.fareType);
   if(r.discountTier && r.discountTier!=='原價') parts.push(r.discountTier);
-  if(r.payment) parts.push(r.payment);
+  if(r.payment) parts.push(payTextOf(r));
   if(r.enterpriseDiscount && r.enterpriseDiscount!=='原價') parts.push(r.enterpriseDiscount);
   if(r.estimateType) parts.push(r.estimateType);
   if(r.stationFee) parts.push('據點費$'+r.stationFee);
@@ -2747,7 +2747,7 @@ function breakdownLabel(r){
   if(r.subPlatform) parts.push('→'+r.subPlatform);
   if(r.fareType) parts.push(r.fareType);
   if(r.discountTier && r.discountTier!=='原價') parts.push(r.discountTier);
-  if(r.payment) parts.push(r.payment);
+  if(r.payment) parts.push(payTextOf(r));
   if(r.enterpriseDiscount && r.enterpriseDiscount!=='原價') parts.push(r.enterpriseDiscount);
   if(r.estimateType) parts.push(r.estimateType);
   return parts.join(' · ');
@@ -10228,7 +10228,22 @@ function resSubOptions(existing){
    for the driver: it is tapped, or the entry is not saved (unless 付款方式 is switched off in ⚙️, then its default).
    Entries saved before this without a payment stay as they were, priced as cash. Other fares keep their default. */
 function payChoiceNeeded(key, fareType){
-  return (key==='yoxi' && (fareType==='預估車資' || fareType==='據點叫車')) || (key==='metro' && fareType==='預估車資');
+  return (key==='yoxi' && (fareType==='預估車資' || fareType==='據點叫車')) || (key==='metro' && fareType==='預估車資') || (key==='tdc' && fareType==='預估車資');
+}
+/* 台灣大車隊 預估車資 (Welson 11/30): its app pays 現金 or 綁定支付 only, so those two are offered. 綁定支付 is kept as the
+   card payment the 跳表 form already has (信用卡), so the fee (信用卡／綁定支付手續費 %), the payout and every report treat
+   it as before; only the button and the record's description say 綁定支付. */
+var TDC_EST_PAY_LABELS = {'信用卡':'綁定支付'};
+function payOptsOf(key, fareType, opts){ return (key==='tdc' && fareType==='預估車資') ? ['現金','信用卡'] : opts; }
+function payLabelsOf(key, fareType){ return (key==='tdc' && fareType==='預估車資') ? TDC_EST_PAY_LABELS : null; }
+function payTextOf(r){ return (r.platform==='tdc' && r.fareType==='預估車資' && r.payment==='信用卡') ? '綁定支付' : r.payment; }
+// the 計價方式 just changed on a fleet whose payment buttons differ by it: draw them again, keeping what is tapped if still offered
+function payRowRebuild(key, fareType){
+  if(key!=='tdc') return;
+  var row = document.querySelector('.chip-row[data-group="payment"]'), hi = document.getElementById('chip-payment'); if(!row || !hi) return;
+  var opts = payOptsOf(key, fareType, platformDef(key).paymentOptions), cur = opts.indexOf(hi.value)>=0 ? hi.value : '';
+  var tmp = document.createElement('div'); tmp.innerHTML = chipRowHtml('payment', opts, cur, payLabelsOf(key, fareType));
+  row.parentNode.replaceChild(tmp.firstChild, row); hi.parentNode.replaceChild(tmp.firstChild, hi);
 }
 function payRowShown(key, fareType, hasFareTypes){
   return !hasFareTypes || fareType==='跳表' || fareType==='固定價' || payChoiceNeeded(key, fareType);
@@ -10246,11 +10261,12 @@ function payChipOnFareType(choose){
 function payDefaultOf(opts){ return (!uiOn('payment') && state.uiPayDefault==='card' && opts.indexOf('信用卡')>=0) ? '信用卡' : opts[0]; }
 function incomePayHtml(key, def, existing, meterLike, fareType){
   function off(k, html){ return uiOn(k) ? html : '<div hidden>'+html+'</div>'; }
-  var opts = def.paymentOptions, h = '';
+  var opts = payOptsOf(key, fareType, def.paymentOptions), h = '';
   var payDefault = payDefaultOf(opts);
   var curPayment = (existing&&existing.payment)||payDefault;
   // 預估車資／據點叫車: none picked until the driver taps one (an entry being edited shows what it has)
   if(payChoiceNeeded(key, fareType) && uiOn('payment')) curPayment = (existing&&existing.payment) || '';
+  if(key==='tdc' && curPayment && opts.indexOf(curPayment)<0) curPayment = uiOn('payment') && payChoiceNeeded(key, fareType) ? '' : payDefault;
   // a 預約單 whose payment its fleet does not take: 綁定支付 entered earlier is that fleet's card payment, else 現金
   if(key==='reservation' && opts.indexOf(curPayment)<0) curPayment = (curPayment==='綁定支付' && opts.indexOf('信用卡')>=0) ? '信用卡' : opts[0];
   // a paper enterprise slip is cashed at the fleet's office, not paid with the fleet's transfer (not for 預約單)
@@ -10258,7 +10274,7 @@ function incomePayHtml(key, def, existing, meterLike, fareType){
     '<label id="sec-paper-slip" style="display:flex;gap:8px;align-items:center;margin-top:8px;font-size:13px;cursor:pointer"'+(curPayment==='企業簽單'?'':' hidden')+'><input type="checkbox" id="f-paper-slip" style="width:18px;height:18px"'+(existing&&existing.paperSlip?' checked':'')+'>📄 紙本簽單(要拿回車隊換現金,不算進撥款)</label>' : '';
   var walletRow = opts.indexOf('個人錢包')>=0 ?
     '<div id="sec-wallet-note" style="font-size:11.5px;color:var(--text-muted);margin-top:4px;line-height:1.5"'+(curPayment==='個人錢包'?'':' hidden')+'>個人錢包=乘客用大都會的個人錢包/乘車金付款,手續費跟信用卡一樣。乘客儲值多送的點數是平台補貼,車資照 App 上顯示的金額打。</div>' : '';
-  h += off('payment', '<div class="form-row" id="sec-meterExtra"'+(meterLike?'':' hidden')+'><label>付款方式</label>'+chipRowHtml('payment', opts, curPayment)+
+  h += off('payment', '<div class="form-row" id="sec-meterExtra"'+(meterLike?'':' hidden')+'><label>付款方式</label>'+chipRowHtml('payment', opts, curPayment, payLabelsOf(key, fareType))+
     '<div id="pay-need" role="alert" style="font-size:12px;color:var(--expense);margin-top:4px" hidden>請先點選付款方式,才能算出實收</div>'+paperRow+walletRow+'</div>');
   if(def.enterpriseDiscountOptions){
     // a record saved with an option no longer offered (92折 before 2026.11.22.10) shows it as "(舊)" so it stays as it was
@@ -12693,7 +12709,7 @@ function openSettingsModal(){
   paintIconFields();
   settingsSnap = settingsSnapshot();
 }
-var APP_VERSION = '2026.11.27.8';
+var APP_VERSION = '2026.11.27.9';
 // what changed, newest first: [the version it arrived in, text, 'app' = only shown in the installed app].
 // A driver sees only the lines newer than the version they last saw. Fixes they would not notice one by one are
 // summed up in one short line, so drivers still see the app is looked after: 雲端同步更穩定 / 系統除錯優化 /
@@ -14740,6 +14756,7 @@ document.addEventListener('click', function(e){
       if(meterEl) meterEl.hidden = !meterLike;
       if(estEl) estEl.hidden = !estLike;
       if(stationEl) stationEl.hidden = !stationLike;
+      payRowRebuild(currentIncomeModalKey, value);
       payChipOnFareType(choose);
       var payNow = (document.getElementById('chip-payment')||{}).value;
       var discEl0 = document.getElementById('sec-yoxi-enterprise-discount');
