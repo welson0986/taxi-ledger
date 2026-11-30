@@ -575,6 +575,238 @@ function twDay(ms) { return new Date(ms + 8 * HOUR).toISOString().slice(0, 10); 
 function twHour(ms) { return new Date(ms + 8 * HOUR).getUTCHours(); }
 function twHm(ms) { return ms ? new Date(ms + 8 * HOUR).toISOString().slice(11, 16) : '—'; }
 
+// ===== 市區路況（路況快報「🏙️ 市區」分頁，relay/lib/urban.js）=====
+// 2026-11-30 定案（docs/交接_市區路況快報_台北桃園第一版_2026-11-30.md；門檻依 11/30 晚間尖峰實測定）：
+//   依司機選的城市，列出現在慢的市區路段。第一版只有台北市、桃園市（新北沒有這類資料）。
+// 資料：交通部 TDX「即時路況（Road/Traffic/Live/City/{城市}）」＋路段對照表（Section/City/{城市}，一天抓一次放 KV）。
+//   速度 0 或 -99 是「沒資料」，不是塞住：一律不報、也不說順。
+// 規則：
+//   • 台北市：一般道（RoadClass 6）時速 < 20、快速道路與高架（其他等級）< 35；桃園市（全是一般道）< 15。
+//   • 相連、同路同方向的慢路段合成一組（路名＋方向＋約幾公里＋時速）；合計不到 300 公尺的不報。
+//   • 連續慢：要「兩個不同的資料時間」都慢才顯示（桃園資料常停滯，同一筆資料抓兩次不算兩輪）。
+//   • 每城最多留最慢的 10 組。
+//   • 排除路段清單：URBAN_EXCLUDE（程式內）＋ Cloudflare 變數 URBAN_EXCLUDE（逗號分隔；格式「城市|路名|方向」，方向可省略）。
+// 呼叫 TDX 兩城依序、中間隔 gate（銅級每秒 5 次）；點數：每輪 2 次呼叫（回傳只含慢路段，資料量很小）。
+
+const URBAN_BASE = 'https://tdx.transportdata.tw/api/basic/v2/Road/Traffic/';
+// slow＝一般道門檻、fast＝快速道路與高架門檻（RoadClass 6 以外都當快速道路）
+const URBAN_CITIES = { tpe: { ep: 'Taipei', slow: 20, fast: 35 }, tyc: { ep: 'Taoyuan', slow: 15, fast: 15 } };
+const URBAN_KEYS = Object.keys(URBAN_CITIES);
+const URBAN_MAX = 10;               // 每城最多幾組
+const URBAN_MIN_KM = 0.3;           // 一組合計至少多長
+const URBAN_CONFIRM = 0.6;          // 一組裡至少這麼多比例的路段，上一個資料時間也慢
+const URBAN_GAP_MAX = 15 * 60000;   // 兩個資料時間相隔超過這麼久，不算「連續」
+const URBAN_SEC_TTL = 24 * 3600000; // 路段表一天抓一次
+const URBAN_SEC_RETRY = 30 * 60000; // 路段表抓失敗，30 分鐘後再試
+const URBAN_SEC_KEY = c => 'roads:urban:sec:v1:' + c;
+// 排除清單，格式「城市|路名|方向」（方向可省略＝兩個方向都排除）
+// 桃園中山路：11/30 尖峰、夜間與 12/1 凌晨實測整天都只有 5～20 km/h（半夜也一樣），偵測器不準，不當路況報
+const URBAN_EXCLUDE = ['tyc|中山路'];
+
+function urbanLimit(c, cls) { const o = URBAN_CITIES[c]; return cls === 6 ? o.slow : o.fast; }
+// 排除清單 → { 'tpe|路名|方向': 1, 'tpe|路名|': 1 }
+function urbanExcludeSet(env) {
+  const set = {};
+  URBAN_EXCLUDE.concat(String((env && env.URBAN_EXCLUDE) || '').split(',')).forEach(s => {
+    const p = String(s || '').trim().split('|');
+    if (p.length >= 2 && URBAN_CITIES[p[0]] && p[1]) set[p[0] + '|' + p[1] + '|' + (p[2] || '')] = 1;
+  });
+  return set;
+}
+function urbanExcluded(set, c, name, dir) { return !!(set[c + '|' + name + '|' + dir] || set[c + '|' + name + '|']); }
+
+// ---------- 整理 ----------
+const r5u = v => Math.round(v * 1e5) / 1e5;
+// 路段形狀（SectionShape，WKT「LINESTRING(經 緯, 經 緯, …)」）→ { 路段編號: [緯, 經] }（取形狀中間那一點）
+// 台北市一般道的路段表沒有起訖座標，位置只能從形狀來
+function parseUrbanShapes(json) {
+  const a = (json && (json.SectionShapes || json.Shapes)) || (Array.isArray(json) ? json : []), out = {};
+  a.forEach(x => {
+    const g = x && x.Geometry, m = /\(([^)]*)\)/.exec(String(g || ''));
+    if (!m) return;
+    const pts = m[1].split(',').map(t => t.trim().split(/\s+/).map(Number)).filter(q => q.length >= 2 && q[0] > 100 && q[1] > 15);
+    if (!pts.length) return;
+    const p = pts[Math.floor((pts.length - 1) / 2)];
+    out[x.SectionID] = [r5u(p[1]), r5u(p[0])];
+  });
+  return out;
+}
+// 路段表 → { n, s: { 路段編號: [路編號, 方向, 起點, 終點, 公里, 等級, 路名, 緯, 經] } }
+// 緯經：先用形狀中間點（shapes），沒有就用路段起訖中點，都沒有就是 null（App 沒有座標就不給「看路況」連結）
+function parseUrbanSections(json, shapes) {
+  const a = (json && (json.Sections || json.SectionList)) || (Array.isArray(json) ? json : []), s = {};
+  let n = 0;
+  a.forEach(x => {
+    const id = x && x.SectionID, rs = x && x.RoadSection, p = x && x.SectionStart, q = x && x.SectionEnd;
+    if (!id || !rs || !rs.Start || !rs.End) return;
+    const km = +x.SectionLength;
+    if (!(km > 0) || !x.RoadName || !x.RoadID) return;
+    let pos = shapes && shapes[id] ? shapes[id] : (p && q ? [r5u((p.PositionLat + q.PositionLat) / 2), r5u((p.PositionLon + q.PositionLon) / 2)] : [null, null]);
+    s[id] = [String(x.RoadID), String(x.RoadDirection || ''), String(rs.Start), String(rs.End), r5u(km), +x.RoadClass || 0, String(x.RoadName).slice(0, 24), pos[0], pos[1]];
+    n++;
+  });
+  return { n, s };
+}
+// 即時路況（已用 $filter 只留慢的）→ { at: 資料時間（毫秒）, rows: [[路段編號, 時速]] }
+function parseUrbanLive(json) {
+  const a = (json && json.LiveTraffics) || [], rows = [];
+  let at = json && json.SrcUpdateTime ? isoTime(json.SrcUpdateTime) : null, mx = 0;
+  a.forEach(x => {
+    if (!x || !x.SectionID) return;
+    const v = +x.TravelSpeed;
+    if (x.DataCollectTime) { const t = isoTime(x.DataCollectTime); if (t && t > mx) mx = t; }
+    if (v > 0) rows.push([x.SectionID, v]);   // 0、-99＝沒資料
+  });
+  return { at: at || mx || null, rows };
+}
+// 慢路段 → { 路段編號: 時速 }（只留比該城該等級門檻慢的、路段表有的、沒被排除的）
+function urbanSlowSet(c, rows, tab, exclude) {
+  const out = {};
+  rows.forEach(r => {
+    const s = tab[r[0]];
+    if (!s || !(r[1] > 0) || r[1] >= urbanLimit(c, s[5])) return;
+    if (urbanExcluded(exclude || {}, c, s[6], s[1])) return;
+    out[r[0]] = r[1];
+  });
+  return out;
+}
+// 慢路段 → 相連、同路同方向的組（一組合計 ≥ URBAN_MIN_KM）。回傳每組的路段編號依行車順序排好
+function urbanGroups(slow, tab) {
+  const ids = Object.keys(slow), byStart = new Map();
+  ids.forEach(id => { const s = tab[id], k = s[0] + '|' + s[1] + '|' + s[2]; (byStart.get(k) || byStart.set(k, []).get(k)).push(id); });
+  const parent = {};
+  ids.forEach(id => { parent[id] = id; });
+  const find = x => { while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; };
+  ids.forEach(id => { const s = tab[id]; (byStart.get(s[0] + '|' + s[1] + '|' + s[3]) || []).forEach(t => { parent[find(id)] = find(t); }); });
+  const g = {};
+  ids.forEach(id => { const r = find(id); (g[r] || (g[r] = [])).push(id); });
+  return Object.keys(g).map(r => {
+    let list = g[r];
+    // 依行車順序排（起點不是別段終點的當頭，一路接下去）；接不起來就維持原順序
+    const ends = {}; list.forEach(id => { ends[tab[id][3]] = 1; });
+    const heads = list.filter(id => !ends[tab[id][2]]);
+    if (heads.length === 1) {
+      const nxt = {}; list.forEach(id => { nxt[tab[id][2]] = id; });
+      const ord = []; let cur = heads[0];
+      while (cur && ord.length < list.length && ord.indexOf(cur) < 0) { ord.push(cur); cur = nxt[tab[cur][3]]; }
+      if (ord.length === list.length) list = ord;
+    }
+    const km = list.reduce((a, id) => a + tab[id][4], 0), v = list.reduce((a, id) => a + slow[id] * tab[id][4], 0) / km;
+    const first = tab[list[0]], m0 = Math.floor((list.length - 1) / 2);
+    let mid = tab[list[m0]];
+    for (let k = 1; mid[7] == null && k < list.length; k++) for (const j of [m0 + k, m0 - k]) if (j >= 0 && j < list.length && tab[list[j]][7] != null) { mid = tab[list[j]]; break; }   // 中間那段沒座標就找最近有座標的
+    return { ids: list, id: list[0], r: first[6], d: first[1], n: list.length, km, v, la: mid[7], lo: mid[8] };
+  }).filter(x => x.km >= URBAN_MIN_KM);
+}
+// 這一組是不是「連續慢」：路段有 URBAN_CONFIRM 以上比例，上一個資料時間也慢
+function urbanConfirmed(g, pslow) {
+  if (!pslow) return false;
+  let n = 0;
+  g.ids.forEach(id => { if (pslow[id] > 0) n++; });
+  return n >= g.ids.length * URBAN_CONFIRM;
+}
+// 給 App 的一組：id 路段編號（第一段）、r 路名、d 方向、km 約幾公里、v 時速、n 幾段、la／lo 位置
+function urbanItem(g) { return { id: g.id, r: g.r, d: g.d, km: Math.round(g.km * 10) / 10, v: Math.round(g.v), n: g.n, la: g.la, lo: g.lo }; }
+// 算這一輪給 App 的清單：回 { items, g: 合格的組數（未限制 10 組、含還沒確認的）, conf: 確認連續慢的組數 }
+function urbanBuild(c, cur, pslow, gapOk, tab) {
+  const all = urbanGroups(cur, tab), conf = gapOk ? all.filter(g => urbanConfirmed(g, pslow)) : [];
+  conf.sort((a, b) => a.v - b.v || b.km - a.km);
+  return { items: conf.slice(0, URBAN_MAX).map(urbanItem), g: all.length, conf: conf.length };
+}
+
+// ---------- 連外 ----------
+// kind: 'live' | 'sec'；回 { status, json, calls, bytes, est }
+async function fetchUrban(kind, c, tk) {
+  const o = URBAN_CITIES[c], head = { 'Authorization': 'Bearer ' + tk, 'Accept': 'application/json', 'Accept-Encoding': 'gzip' };
+  const mx = Math.max(o.slow, o.fast);
+  const q = kind === 'live'
+    ? 'Live/City/' + o.ep + '?%24select=' + encodeURIComponent('SectionID,TravelSpeed,DataCollectTime') + '&%24filter=' + encodeURIComponent('TravelSpeed gt 0 and TravelSpeed lt ' + mx) + '&%24format=JSON'
+    : kind === 'shape'
+      ? 'SectionShape/City/' + o.ep + '?%24select=' + encodeURIComponent('SectionID,Geometry') + '&%24format=JSON'
+      : 'Section/City/' + o.ep + '?%24select=' + encodeURIComponent('SectionID,RoadID,RoadName,RoadClass,RoadDirection,RoadSection,SectionLength,SectionStart,SectionEnd') + '&%24format=JSON';
+  const res = await get(URBAN_BASE + q, { headers: head });
+  if (!res.ok) return { status: res.status, json: null, calls: 1, bytes: 0, est: false };
+  const buf = await res.arrayBuffer(), w = wireBytes(res, buf.byteLength);
+  return { status: res.status, json: JSON.parse(new TextDecoder().decode(buf)), calls: 1, bytes: w.bytes, est: w.est };
+}
+
+// 路段表（＋路段形狀，給位置）：記憶體（30 分鐘）→ KV（一天內有效；形狀沒抓到的 30 分鐘後補）→ 向 TDX 要（失敗後 30 分鐘內不再要）
+const urbanMem = new WeakMap();   // 以 KV 物件分開（同一台機器重複用；測試時各用各的 KV）
+async function urbanSections(kv, c, now, ci, call, cnt) {
+  const mm = urbanMem.get(kv) || (urbanMem.set(kv, {}), urbanMem.get(kv)), mem = mm[c];
+  let kvv = mem && now - mem.loaded < 30 * 60000 ? mem.v : null;
+  if (!kvv) { try { kvv = await kv.get(URBAN_SEC_KEY(c), 'json'); } catch (e) { kvv = null; } if (kvv) mm[c] = { v: kvv, loaded: now }; }
+  if (kvv && kvv.at && now - kvv.at < (kvv.sp ? URBAN_SEC_TTL : URBAN_SEC_RETRY)) return { tab: kvv.s, at: kvv.at };
+  if (ci.secTry && now - ci.secTry < URBAN_SEC_RETRY) return kvv ? { tab: kvv.s, at: kvv.at } : null;
+  ci.secTry = now;
+  try {
+    const r = await call('sec', c);
+    if (!r.json) throw new Error('sec ' + r.status);
+    let shapes = null, sp = 0;
+    try { const q = await call('shape', c); if (q.json) { shapes = parseUrbanShapes(q.json); sp = Object.keys(shapes).length > 50 ? 1 : 0; } } catch (e) { shapes = null; }   // 形狀失敗不擋：沒座標的路段只是沒有地圖連結
+    const p = parseUrbanSections(r.json, shapes);
+    if (p.n < 50) throw new Error('sec few');
+    const v = { v: 1, at: now, n: p.n, sp, s: p.s };
+    if (cnt.ok(1)) await kv.put(URBAN_SEC_KEY(c), JSON.stringify(v));
+    mm[c] = { v, loaded: now };
+    ci.secTry = null; ci.secErr = null;
+    return { tab: v.s, at: now };
+  } catch (e) { ci.secErr = errText(e); return kvv ? { tab: kvv.s, at: kvv.at } : null; }
+}
+
+// 一輪：兩城依序抓。io：{ kv, token(force), expired(tk), gate(), count(ep, calls, bytes, est), cnt, env }；period：多久抓一次（毫秒）
+// st.urban = { v:1, c: { tpe: { ok, at 資料時間, okAt, err, fails, items, slow 現在慢的, pat 上一個資料時間, pslow, rows, g, conf, secTry, secErr } } }
+async function urbanRound(st, now, period, io) {
+  const u = st.urban && st.urban.v === 1 ? st.urban : (st.urban = { v: 1, c: {} });
+  const exclude = urbanExcludeSet(io.env);
+  const call = async (kind, c) => {
+    let tk = await io.token(false);
+    await io.gate();
+    let r = await fetchUrban(kind, c, tk);
+    io.count('urban/' + (kind === 'live' ? 'Live' : kind === 'shape' ? 'Shape' : 'Section') + '/' + URBAN_CITIES[c].ep, r.calls, r.bytes, r.est);
+    if (r.status === 401) {   // Token 過期：重取一次
+      await io.expired(tk);
+      tk = await io.token(true);
+      await io.gate();
+      r = await fetchUrban(kind, c, tk);
+      io.count('urban/' + (kind === 'live' ? 'Live' : kind === 'shape' ? 'Shape' : 'Section') + '/' + URBAN_CITIES[c].ep, r.calls, r.bytes, r.est);
+    }
+    return r;
+  };
+  const out = {};
+  for (const c of URBAN_KEYS) {
+    const old = u.c[c] || {}, ci = Object.assign({}, old);
+    if (old.okAt && now - old.okAt < period - 30000) { out[c] = 'skip'; continue; }
+    try {
+      const sec = await urbanSections(io.kv, c, now, ci, call, io.cnt);
+      if (!sec) throw new Error('sections');
+      const r = await call('live', c);
+      if (!r.json) throw new Error('tdx ' + r.status);
+      const lv = parseUrbanLive(r.json);
+      if (!lv.at) throw new Error('no time');
+      // 排除清單改了、資料時間沒變時也要重算：慢路段每輪都用最新的排除清單重篩
+      if (!old.at || lv.at > old.at) { ci.pslow = old.slow || null; ci.pat = old.at || null; ci.at = lv.at; }
+      ci.slow = urbanSlowSet(c, lv.rows, sec.tab, exclude);
+      const pslow = ci.pslow ? Object.keys(ci.pslow).reduce((a, id) => { if (sec.tab[id] && !urbanExcluded(exclude, c, sec.tab[id][6], sec.tab[id][1])) a[id] = ci.pslow[id]; return a; }, {}) : null;
+      const gapOk = !!(ci.pat && ci.at > ci.pat && ci.at - ci.pat <= URBAN_GAP_MAX);
+      const b = urbanBuild(c, ci.slow, pslow, gapOk, sec.tab);
+      Object.assign(ci, { ok: true, okAt: now, err: null, fails: 0, items: b.items, rows: lv.rows.length, g: b.g, conf: b.conf });
+      out[c] = 'ok';
+    } catch (e) {
+      Object.assign(ci, { ok: false, err: errText(e), fails: (old.fails || 0) + 1, items: old.items || [] });
+      out[c] = ci.err;
+    }
+    u.c[c] = ci;
+  }
+  u.at = now;
+  return out;
+}
+// 給分區用的：{ at, c: { tpe: { ok, at, okAt, err, items } } }（慢路段的原始集合不放進分區）
+function urbanRegion(st, c) {
+  const x = st.urban && st.urban.c && st.urban.c[c];
+  return x ? { ok: !!x.ok, at: x.at || null, okAt: x.okAt || null, err: x.err || null, items: x.items || [] } : null;
+}
+
 // ===== 程式內限速＋統計頁密碼鎖定（relay/lib/ratelimit.js，2026-11-25）=====
 // 為什麼在程式裡做：realway.com.tw 的 DNS 在 GoDaddy，Cloudflare 帳號沒有 Zone，後台的速率限制規則設不了（決定不搬網域）。
 // 注意：被擋的請求還是算 1 次 Pages Functions 請求（程式已經被叫醒了）；這裡省的是後面的 KV 讀寫、熱區待查清單、OSM 每日額度。
@@ -806,6 +1038,20 @@ export async function onRequest(context) {
       fw = parts.every(x => x.d) ? { ok: parts.every(x => x.ok), at: ats.length ? Math.min(...ats) : null, items: list } : { ok: false };
     }
   }
+  // 市區路況（台北市、桃園市；11/30）：只讀分區裡 Worker 整理好的「連續慢、最慢 10 組」（這裡不抓 TDX）。
+  // 選的縣市裡有台北或桃園才給；那一區讀不到（Worker 停了）→ ok:false；分區裡沒有 urban（Worker 還是舊版、暫停降頻停用）→ 不給那個城市，App 就不顯示市區分頁
+  let urban;
+  const uc = sel.filter(k => URBAN_KEYS.indexOf(k) >= 0);
+  if (uc.length) {
+    const o = {};
+    uc.forEach(k => {
+      const x = got[REGION_OF[k]];
+      if (!x) { if (env.ROADS_KV) o[k] = { ok: false }; return; }
+      const u = x.urban && x.urban.c && x.urban.c[k];
+      if (u) o[k] = { ok: !!u.ok, at: u.at, items: (u.items || []).slice(0, 10) };
+    });
+    if (Object.keys(o).length) urban = o;
+  }
   const tdxOk = tdxOn && tdx.length > 0 && tdx.every(g => g.ok);
   const bad = tdx.find(g => !g.ok || g.err);
   const ats = tdx.filter(g => g.ok && g.at).map(g => g.at);
@@ -818,6 +1064,7 @@ export async function onRequest(context) {
     },
     items: out,
     hx,
-    fw
+    fw,
+    urban
   });
 }

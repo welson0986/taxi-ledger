@@ -9009,15 +9009,18 @@ function rnBodyHtml(){
   // the server keeps the last good data when a source fails for a while; say how old it is
   var stale = [['pbs','警廣'],['tdx','交通部 TDX']].filter(function(x){ return src[x[0]] && src[x[0]].ok && src[x[0]].stale && src[x[0]].at; });
   if(!rnErr && stale.length) h += '<div style="font-size:12px;color:var(--text-muted);line-height:1.6;margin-bottom:6px">'+stale.map(function(x){ return x[1]+'暫時讀不到最新的,先顯示 '+hhmm(src[x[0]].at)+' 的'; }).join(';')+'。</div>';
-  var fwOn = rnFwShow(keys, rnData);
+  var fwOn = rnFwShow(keys, rnData), urbOn = rnUrbShow(keys, rnData);
   if(rnTab==='fw' && !fwOn){ rnTab = 'live'; list = v.live; }
-  if(fwOn){
-    // three tabs: shorter names so they fit a small phone and 超大字
-    var fwN = rnData.fw.ok || rnData.fw.items ? String(rnFwList(rnData.fw).length) : '—';
-    h += '<div class="segmented rn-tabs" style="margin-bottom:8px"><button class="'+(rnTab==='live'?'active':'')+'" data-act="rn-tab:live">即時('+v.live.length+')</button><button class="'+(rnTab==='fw'?'active':'')+'" data-act="rn-tab:fw"><span class="rn-ico">🛣️ </span>國道('+fwN+')</button><button class="'+(rnTab==='work'?'active':'')+'" data-act="rn-tab:work"><span class="rn-ico">🚧 </span>施工('+v.work.length+')</button></div>';
-  } else h += '<div class="segmented rn-tabs" style="margin-bottom:8px"><button class="'+(rnTab==='live'?'active':'')+'" data-act="rn-tab:live">即時路況('+v.live.length+')</button><button class="'+(rnTab==='work'?'active':'')+'" data-act="rn-tab:work"><span class="rn-ico">🚧 </span>施工('+v.work.length+')</button></div>';
+  if(rnTab==='urb' && !urbOn){ rnTab = 'live'; list = v.live; }
+  // up to four tabs (即時 / 國道 / 市區 / 施工): short names so they fit a small phone and 超大字; with only two, the long 「即時路況」
+  var many = fwOn || urbOn, tabs = [['live', many ? '即時' : '即時路況', '', v.live.length]];
+  if(fwOn) tabs.push(['fw', '國道', '🛣️ ', rnData.fw.ok || rnData.fw.items ? String(rnFwList(rnData.fw).length) : '—']);
+  if(urbOn) tabs.push(['urb', '市區', '🏙️ ', rnUrbTabN(keys, rnData, now)]);
+  tabs.push(['work', '施工', '🚧 ', v.work.length]);
+  h += '<div class="segmented rn-tabs" style="margin-bottom:8px">'+tabs.map(function(t){ return '<button class="'+(rnTab===t[0]?'active':'')+'" data-act="rn-tab:'+t[0]+'">'+(t[2] ? '<span class="rn-ico">'+t[2]+'</span>' : '')+t[1]+'('+t[3]+')</button>'; }).join('')+'</div>';
   // 雪隧 lives at the top of 🛣️ 國道 when that tab is there; otherwise at the top of 即時路況
   if(rnTab==='fw') return h + rnHxHtml(rnData.hx, now, keys) + rnFwBodyHtml(rnData.fw, now);
+  if(rnTab==='urb') return h + rnUrbBodyHtml(keys, rnData.urban, now);
   if(rnTab==='live' && !fwOn) h += rnHxHtml(rnData.hx, now, keys);
   if(!list.length) h += '<div style="'+NOTE+'">'+(rnTab==='work' ? '最近 7 天沒有'+esc(rnCityNames(keys))+'的施工消息。' : '目前沒有收到通報（不代表道路通暢）')+'</div>';
   h += list.map(function(e){ return rnItemHtml(e, now, keys); }).join('');
@@ -9140,6 +9143,68 @@ function rnFwBodyHtml(fw, now){
   }).join('');
   return h+foot;
 }
+/* ---------- 🏙️ 市區:docs/交接_市區路況快報_台北桃園第一版_2026-11-30.md ----------
+   A fourth tab in 路況快報: the city streets that are slow right now in the driver's cities (第一版: 台北市、桃園市), slowest first,
+   from 交通部 TDX's 市區即時路況. The server (relay/lib/urban.js) already did the judging: below 20 km/h on streets and 35 on 快速道路 and 高架
+   (桃園 15), slow in two different data times, at least about 300 m, the 10 slowest per city. Sections with no data are never listed
+   and never called smooth. 新北 has no such data: its line says so. ⚙️ 「🏙️ 顯示市區分頁」 (on by default) hides the tab, this phone only.
+   No push, no location. Data older than 10 minutes says 較舊 (桃園's feed stalls now and then). */
+var RN_URB_LS = 'taxi_rn_urb_v1', RN_URB_CITIES = ['tpe','tyc'], RN_URB_NOTE = ['ntpc'], RN_URB_MAX = 10, RN_URB_OLD = 10*60000, RN_URB_GONE = 30*60000;
+var RN_URB_NAME = {tpe:'台北市', tyc:'桃園市'}, RN_URB_GOV = {tpe:'臺北市', tyc:'桃園市'};
+var RN_URB_DIR = {N:'往北', S:'往南', E:'往東', W:'往西', NE:'往東北', NW:'往西北', SE:'往東南', SW:'往西南'};
+function rnUrbPref(){ return rnLsGet(RN_URB_LS) || {}; }
+function rnUrbCities(keys){ return keys.filter(function(k){ return RN_URB_CITIES.indexOf(k)>=0; }); }
+function rnUrbWant(keys){ return keys.some(function(k){ return RN_URB_CITIES.indexOf(k)>=0 || RN_URB_NOTE.indexOf(k)>=0; }); }
+function rnUrbOn(keys){ return rnUrbWant(keys) && rnUrbPref().off!==true; }
+// the tab shows when a picked city has it: 新北 alone shows the tab with its 「沒有這類資料」 line; 台北／桃園 only when the server sends urban (an older Worker does not)
+function rnUrbShow(keys, d){ return rnUrbOn(keys) && (!rnUrbCities(keys).length || !!(d && d.urban)); }
+// a server reply is data, not markup: numbers stay numbers, names are escaped when drawn
+function rnUrbClean(j){
+  if(!j || typeof j!=='object') return null;
+  var num = function(x){ if(x==null || x==='') return null; x = Number(x); return isFinite(x) ? x : null; }, txt = function(x, n){ return String(x==null ? '' : x).slice(0, n||24); }, out = {};
+  RN_URB_CITIES.forEach(function(k){
+    var c = j[k];
+    if(!c || typeof c!=='object') return;
+    var items = c.items instanceof Array ? c.items.slice(0, RN_URB_MAX).map(function(i){
+      return i && typeof i==='object' ? {id:txt(i.id, 40), r:txt(i.r), d:RN_URB_DIR[i.d] ? i.d : '', km:num(i.km), v:num(i.v), n:num(i.n), la:num(i.la), lo:num(i.lo)} : null;
+    }).filter(function(i){ return i && i.v!=null && i.v>0 && i.r; }) : null;
+    out[k] = {ok:!!c.ok, at:rnHxNum(c.at), items:items};
+  });
+  return out;
+}
+// how one city's feed looks: { gone:true } (can't read it) or { gone:false, old, items }
+function rnUrbState(c, now){
+  var age = c && c.at ? now - c.at : Infinity;
+  if(!c || !c.items || age > RN_URB_GONE) return {gone:true};
+  return {gone:false, old:age > RN_URB_OLD, items:c.items.slice().sort(function(a, b){ return a.v - b.v; }).slice(0, RN_URB_MAX)};
+}
+function rnUrbTabN(keys, d, now){
+  var cs = rnUrbCities(keys), n = 0, any = false;
+  cs.forEach(function(k){ var st = rnUrbState(d && d.urban && d.urban[k], now); if(!st.gone){ any = true; n += st.items.length; } });
+  return cs.length && !any ? '—' : String(n);
+}
+function rnUrbBodyHtml(keys, urb, now){
+  var NOTE = 'font-size:12.5px;color:var(--text-muted);line-height:1.65;padding:6px 0 10px', cs = rnUrbCities(keys), h = '';
+  cs.forEach(function(k){
+    var st = rnUrbState(urb && urb[k], now), c = urb && urb[k];
+    h += '<div style="font-size:12px;color:var(--text-muted);margin:6px 0 4px"><b style="color:var(--text);font-size:13px">'+RN_URB_NAME[k]+'</b>'+(st.gone ? '' : ' · '+hhmm(c.at)+' 的資料'+(st.old ? ' · 較舊' : ''))+'</div>';
+    if(st.gone){ h += '<div style="'+NOTE+'">暫時讀不到'+RN_URB_NAME[k]+'的市區路況,稍後再按重新整理。</div>'; return; }
+    if(!st.items.length){ h += '<div style="'+NOTE+'">目前沒有連續慢的路段。沒有資料的路段不會列出,不代表一定順。</div>'; return; }
+    h += st.items.map(function(i){
+      var link = i.la!=null && i.lo!=null;
+      var body = '<div style="flex:1;min-width:0;font-size:13.5px;line-height:1.5"><b>'+esc(i.r)+' '+(RN_URB_DIR[i.d]||'')+'</b>'+
+        '<div style="font-size:12.5px;color:var(--text-muted)"><b style="color:var(--text)">'+Math.round(i.v)+' km/h</b>'+(i.km!=null && i.km>0 ? ' · 約 '+i.km.toFixed(1)+' 公里' : '')+'</div></div>'+
+        (link ? '<div style="flex:none;align-self:center;color:var(--accent);font-size:12.5px;white-space:nowrap">看路況 ›</div>' : '');
+      var sty = 'text-decoration:none;color:inherit;align-items:flex-start;gap:8px'+(st.old ? ';opacity:.6' : '');
+      return link ? '<a class="list-item rn-item rn-urb" style="'+sty+'" target="_blank" rel="noopener" href="'+trafficUrl(i.la, i.lo)+'">'+body+'</a>' : '<div class="list-item rn-item rn-urb" style="'+sty+'">'+body+'</div>';
+    }).join('');
+  });
+  if(keys.indexOf('ntpc')>=0) h += '<div style="font-size:12px;color:var(--text-muted);margin:6px 0 4px"><b style="color:var(--text);font-size:13px">新北市</b></div><div style="'+NOTE+'">新北目前沒有這類資料。</div>';
+  var gov = cs.map(function(k){ return RN_URB_GOV[k]; }).join('、');
+  return h + '<div style="font-size:11px;color:var(--text-muted);line-height:1.65;margin-top:10px">'+
+    (cs.length ? '只列連續兩次都很慢('+cs.map(function(k){ return k==='tpe' ? '台北一般道 20、快速道路和高架 35' : '桃園 15'; }).join('、')+' km/h 以下)、約 300 公尺以上的路段,每個城市最多 10 組,最慢的排前面;時速是路段平均,大約是 3～10 分鐘前的車況。沒有資料的路段不列,也不代表順;點一組看 Google 地圖路況。<br>資料來源:交通部運輸資料流通服務平臺(TDX)/'+gov+'政府(資料來源單位),僅供參考。<br>' : '')+
+    '開車時請勿操作。</div>';
+}
 function rnSheetHtml(){
   var keys = trafficPicks();
   return '<div class="modal-title">🚦 路況快報<button class="close" style="margin-left:auto;margin-right:8px;font-size:18px" data-act="rn-set" aria-label="路況快報設定">⚙️</button><button class="close" data-act="close-modal">'+ICON_CLOSE+'</button></div><div id="rnSheet">'+
@@ -9186,7 +9251,7 @@ function rnLoad(force){
     if(gen!==rnGen) return;
     if(!j || !j.ok || !(j.items instanceof Array)) return fail();
     clearTimeout(rnTimer);
-    rnData = {at:Date.now(), cities:keys, src:j.src||{}, items:j.items, hx:rnHxClean(j.hx), fw:rnFwClean(j.fw)};
+    rnData = {at:Date.now(), cities:keys, src:j.src||{}, items:j.items, hx:rnHxClean(j.hx), fw:rnFwClean(j.fw), urban:rnUrbClean(j.urban)};
     rnBusy = false; rnErr = ''; rnRefresh();
     if(document.getElementById('rnSheet')) rnMarkSeen();   // what the driver has now seen, for 「上次查看後新增」
   }).catch(fail);
@@ -9422,6 +9487,7 @@ function rnSetBodyHtml(){
   }
   h += rnSwitch('f-rn-sum', c.summary, '📋 記帳頁摘要', '記帳頁的路況快報下面顯示一行:重大、事故各幾則,上次查看後新增幾則重大路況。');
   if(rnFwCities(trafficPicks())) h += rnSwitch('f-rn-fw', rnFwPref().off!==true, '🛣️ 顯示國道分頁', '路況快報多一個「🛣️ 國道」分頁:你選的城市裡,現在時速 '+RN_FW_MAX+' 以下的國道路段,最慢的排前面。只存在這支手機。');
+  if(rnUrbWant(trafficPicks())) h += rnSwitch('f-rn-urb', rnUrbPref().off!==true, '🏙️ 顯示市區分頁', '路況快報多一個「🏙️ 市區」分頁:你選的城市(目前有台北市、桃園市;新北沒有這類資料)裡,現在很慢的市區路段,最慢的排前面。只存在這支手機。');
   if(rnHxShow(trafficPicks())) h += rnSwitch('f-rn-hx', rnHxPref().off!==true, '🏔️ 顯示雪隧', '路況快報最上面一行:坪林—頭城往宜蘭、往台北要幾分鐘、順不順,點一下看左右線車速。不常走雪隧可以關掉。只存在這支手機。');
   if(can){
     h += rnSwitch('f-rn-quiet', c.quiet.on, '🌙 不打擾時段', '這段時間不通知(台灣時間,可以跨午夜,例如 23:00 到 06:00)');
@@ -9448,6 +9514,7 @@ function rnSettingChange(t){
   if(t.id==='f-rn-push'){ if(t.checked) rnPushEnable(); else rnPushDisable(); return true; }
   if(t.id==='f-rn-sum'){ rnPushSet({summary:t.checked}); rnSetRefresh(); renderAll(); return true; }
   if(t.id==='f-rn-hx'){ rnHxSetPref({off:!t.checked}); rnSetRefresh(); return true; }   // this phone only, the ledger is not touched
+  if(t.id==='f-rn-urb'){ rnLsSet(RN_URB_LS, {off:!t.checked}); if(!t.checked && rnTab==='urb') rnTab = 'live'; rnSetRefresh(); return true; }
   if(t.id==='f-rn-fw'){ rnLsSet(RN_FW_LS, {off:!t.checked}); if(!t.checked && rnTab==='fw') rnTab = 'live'; rnSetRefresh(); return true; }
   if(t.id==='f-rn-quiet'){ var q = rnPushCfg().quiet; q.on = t.checked; rnPushSet({quiet:q}); rnSetRefresh(); return true; }
   if(t.id==='f-rn-qfrom' || t.id==='f-rn-qto'){
@@ -12709,12 +12776,13 @@ function openSettingsModal(){
   paintIconFields();
   settingsSnap = settingsSnapshot();
 }
-var APP_VERSION = '2026.11.27.9';
+var APP_VERSION = '2026.11.30.1';
 // what changed, newest first: [the version it arrived in, text, 'app' = only shown in the installed app].
 // A driver sees only the lines newer than the version they last saw. Fixes they would not notice one by one are
 // summed up in one short line, so drivers still see the app is looked after: 雲端同步更穩定 / 系統除錯優化 /
 // 備份功能優化 / 分析功能優化 / 記帳功能優化 / 設定功能優化 (add a few words on what got better when it helps).
 var WHATS_NEW = [
+  ['2026.11.30.1', '🏙️ 路況快報多一個「市區」分頁(台北市、桃園市):你選的城市裡,現在很慢的市區路段,最慢的排前面,點一組看地圖路況。只列連續兩次都慢、約 300 公尺以上的,沒有資料的路段不列、也不代表順。新北目前沒有這類資料。不想看可以在路況快報的 ⚙️ 關掉「顯示市區分頁」', '', {tab:'entry', find:'路況快報'}],
   ['2026.11.27.7', '☕ 按了「休息」忘了按下班的情形:休息超過 3 小時再按下班,會問你是不是那時候就下班了,選「22:40 就下班了」就不會多出一大段休息時間(睡過營業日分界的也會把多算的休息還回去);打開記帳本時,休息已經超過 3 小時,也會問你要不要結束休息。都是問你,不會自己決定'],
   ['2026.11.27.5', '⏱️ 歷史頁補填工時、休息時間改成「幾小時」「幾分」兩格,不用再自己換算成小數:8 小時 20 分就填 8 和 20,分超過 59 會自動進位。以前填的照樣帶出來', '', {tab:'history', find:'休息時間', day:true}],
   ['2026.11.27.4', '🧭 新增「儀表板讀數」(免費,預設關閉,到 ⚙️ 功能開關打開):上班、下班打卡時各抄一次儀表板里程,App 幫你算今天開了幾公里(含空車、等單),每公里實收就算得出來;上班會先填好上次下班的數字,沒開過車直接按確定。加油時勾「這次有加滿」並填里程,每公升可跑改用加滿到加滿算。不用定位、不耗電', '', {set:'features'}],
@@ -14021,7 +14089,7 @@ var READ_ONLY_ACTS = ['tab','noop','close-modal','discard-settings','jump-expens
   'open-vip','pace-vip','disp-vip','fc-vip','rn-vip','vc-vip','ds-vip','rate-app'];
 // the same for a box that saves itself when changed (里程、工時、休息、上廁所 in 歷史) or a setting that applies at once:
 // only these change nothing in the ledger
-var READ_ONLY_CHANGES = ['rpt-from','rpt-to','lcsv-from','lcsv-to','lcsv-loc','lcsv-note','fc-src','fc-dst','anf-from','anf-to','dayPicker','customFrom','customTo','importFile','f-cloud-key-show','f-rn-hx','f-rn-fw'];
+var READ_ONLY_CHANGES = ['rpt-from','rpt-to','lcsv-from','lcsv-to','lcsv-loc','lcsv-note','fc-src','fc-dst','anf-from','anf-to','dayPicker','customFrom','customTo','importFile','f-cloud-key-show','f-rn-hx','f-rn-fw','f-rn-urb'];
 document.addEventListener('click', function(e){
   var t = e.target.closest('[data-act]');
   if(!t) return;
@@ -14292,7 +14360,7 @@ document.addEventListener('click', function(e){
   else if(cmd==='rn-vip'){ openVipIntro('官方路況快報'); }
   else if(cmd==='open-roadnews'){ openRoadNews(); }
   else if(cmd==='rn-reload'){ rnLoad(true); }
-  else if(cmd==='rn-tab'){ rnTab = arg==='work' ? 'work' : arg==='fw' ? 'fw' : 'live'; rnRefresh(); }
+  else if(cmd==='rn-tab'){ rnTab = arg==='work' ? 'work' : arg==='fw' ? 'fw' : arg==='urb' ? 'urb' : 'live'; rnRefresh(); }
   else if(cmd==='rn-hx'){ rnHxSetPref({open:!rnHxOpen(trafficPicks())}); rnRefresh(); }
   else if(cmd==='rn-set'){ openRoadSettings(); }
   else if(cmd==='rn-ask'){
