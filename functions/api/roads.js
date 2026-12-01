@@ -581,39 +581,45 @@ function twHm(ms) { return ms ? new Date(ms + 8 * HOUR).toISOString().slice(11, 
 // 資料：交通部 TDX「即時路況（Road/Traffic/Live/City/{城市}）」＋路段對照表（Section/City/{城市}，一天抓一次放 KV）。
 //   速度 0 或 -99 是「沒資料」，不是塞住：一律不報、也不說順。
 // 規則：
-//   • 台北市：一般道（RoadClass 6）時速 < 20、快速道路與高架（其他等級）< 35；桃園市（全是一般道）< 15。
-//   • 相連、同路同方向的慢路段合成一組（路名＋方向＋約幾公里＋時速）；合計不到 300 公尺的不報。
-//   • 連續慢：要「兩個不同的資料時間」都慢才顯示（桃園資料常停滯，同一筆資料抓兩次不算兩輪）。
+//   • 台北市：一般道（RoadClass 6）時速 < 15、快速道路與高架（其他等級）< 30；桃園市（全是一般道）< 15。
+//     （12/1 全天實測後調整：原本 20／35 在凌晨 4 點台北還列 9 組，太吵；現行規則凌晨約 2 組、尖峰仍有 5～7 組）
+//   • 相連、同路同方向的慢路段合成一組（路名＋方向＋約幾公里＋時速）；合計不到 500 公尺的不報。
+//   • 連續慢：要「三個不同的資料時間」都慢才顯示（桃園資料常停滯，同一筆資料抓幾次都只算一個資料時間）。
 //   • 每城最多留最慢的 10 組。
-//   • 排除路段清單：URBAN_EXCLUDE（程式內）＋ Cloudflare 變數 URBAN_EXCLUDE（逗號分隔；格式「城市|路名|方向」，方向可省略）。
+//   • 排除路段清單：URBAN_EXCLUDE（程式內）＋ Cloudflare 變數 URBAN_EXCLUDE（逗號分隔）。兩種格式：
+//     「城市|路名|方向」（方向可省略＝兩個方向都排除）、「城市|#路段編號」（只排除那一小段）。
 // 呼叫 TDX 兩城依序、中間隔 gate（銅級每秒 5 次）；點數：每輪 2 次呼叫（回傳只含慢路段，資料量很小）。
 
 const URBAN_BASE = 'https://tdx.transportdata.tw/api/basic/v2/Road/Traffic/';
 // slow＝一般道門檻、fast＝快速道路與高架門檻（RoadClass 6 以外都當快速道路）
-const URBAN_CITIES = { tpe: { ep: 'Taipei', slow: 20, fast: 35 }, tyc: { ep: 'Taoyuan', slow: 15, fast: 15 } };
+const URBAN_CITIES = { tpe: { ep: 'Taipei', slow: 15, fast: 30 }, tyc: { ep: 'Taoyuan', slow: 15, fast: 15 } };
 const URBAN_KEYS = Object.keys(URBAN_CITIES);
 const URBAN_MAX = 10;               // 每城最多幾組
-const URBAN_MIN_KM = 0.3;           // 一組合計至少多長
-const URBAN_CONFIRM = 0.6;          // 一組裡至少這麼多比例的路段，上一個資料時間也慢
+const URBAN_MIN_KM = 0.5;           // 一組合計至少多長
+const URBAN_CONFIRM = 0.6;          // 一組裡至少這麼多比例的路段，前面每個資料時間也慢
+const URBAN_NEED = 3;               // 要連續幾個「不同的資料時間」都慢才顯示
 const URBAN_GAP_MAX = 15 * 60000;   // 兩個資料時間相隔超過這麼久，不算「連續」
 const URBAN_SEC_TTL = 24 * 3600000; // 路段表一天抓一次
 const URBAN_SEC_RETRY = 30 * 60000; // 路段表抓失敗，30 分鐘後再試
 const URBAN_SEC_KEY = c => 'roads:urban:sec:v1:' + c;
-// 排除清單，格式「城市|路名|方向」（方向可省略＝兩個方向都排除）
+// 排除清單，格式「城市|路名|方向」（方向可省略＝兩個方向都排除）或「城市|#路段編號」（只排除那一小段）
 // 桃園中山路：11/30 尖峰、夜間與 12/1 凌晨實測整天都只有 5～20 km/h（半夜也一樣），偵測器不準，不當路況報
-const URBAN_EXCLUDE = ['tyc|中山路'];
+// 12/1 全天實測（03:51–21:36）整天八成以上都低於門檻、連凌晨 4 點也一樣的單一路段（常態慢，不是塞車；可能有施工或偵測器問題）：
+//   水源快速道路西北向 0.36 公里（中位 15）、水源快速道路東南向 0.23 公里（22）、環河快速道路南向 0.29 公里（25）、
+//   西藏路西向 0.5 公里（15）、桃園復興路二段東向 1.0 公里（9）
+const URBAN_EXCLUDE = ['tyc|中山路', 'tpe|#L_2000101104000A', 'tpe|#L_2000101007000A', 'tpe|#L_2001001017000A', 'tpe|#L_6007820600020A', 'tyc|#L_6374040200030H'];
 
 function urbanLimit(c, cls) { const o = URBAN_CITIES[c]; return cls === 6 ? o.slow : o.fast; }
-// 排除清單 → { 'tpe|路名|方向': 1, 'tpe|路名|': 1 }
+// 排除清單 → { 'tpe|路名|方向': 1, 'tpe|路名|': 1, 'tpe|#路段編號': 1 }
 function urbanExcludeSet(env) {
   const set = {};
   URBAN_EXCLUDE.concat(String((env && env.URBAN_EXCLUDE) || '').split(',')).forEach(s => {
     const p = String(s || '').trim().split('|');
-    if (p.length >= 2 && URBAN_CITIES[p[0]] && p[1]) set[p[0] + '|' + p[1] + '|' + (p[2] || '')] = 1;
+    if (p.length >= 2 && URBAN_CITIES[p[0]] && p[1]) set[p[1].charAt(0) === '#' ? p[0] + '|' + p[1] : p[0] + '|' + p[1] + '|' + (p[2] || '')] = 1;
   });
   return set;
 }
-function urbanExcluded(set, c, name, dir) { return !!(set[c + '|' + name + '|' + dir] || set[c + '|' + name + '|']); }
+function urbanExcluded(set, c, name, dir, id) { return !!(set[c + '|' + name + '|' + dir] || set[c + '|' + name + '|'] || (id && set[c + '|#' + id])); }
 
 // ---------- 整理 ----------
 const r5u = v => Math.round(v * 1e5) / 1e5;
@@ -665,7 +671,7 @@ function urbanSlowSet(c, rows, tab, exclude) {
   rows.forEach(r => {
     const s = tab[r[0]];
     if (!s || !(r[1] > 0) || r[1] >= urbanLimit(c, s[5])) return;
-    if (urbanExcluded(exclude || {}, c, s[6], s[1])) return;
+    if (urbanExcluded(exclude || {}, c, s[6], s[1], r[0])) return;
     out[r[0]] = r[1];
   });
   return out;
@@ -698,7 +704,7 @@ function urbanGroups(slow, tab) {
     return { ids: list, id: list[0], r: first[6], d: first[1], n: list.length, km, v, la: mid[7], lo: mid[8] };
   }).filter(x => x.km >= URBAN_MIN_KM);
 }
-// 這一組是不是「連續慢」：路段有 URBAN_CONFIRM 以上比例，上一個資料時間也慢
+// 這一組在某個前面的資料時間是不是也慢：路段有 URBAN_CONFIRM 以上比例
 function urbanConfirmed(g, pslow) {
   if (!pslow) return false;
   let n = 0;
@@ -708,8 +714,10 @@ function urbanConfirmed(g, pslow) {
 // 給 App 的一組：id 路段編號（第一段）、r 路名、d 方向、km 約幾公里、v 時速、n 幾段、la／lo 位置
 function urbanItem(g) { return { id: g.id, r: g.r, d: g.d, km: Math.round(g.km * 10) / 10, v: Math.round(g.v), n: g.n, la: g.la, lo: g.lo }; }
 // 算這一輪給 App 的清單：回 { items, g: 合格的組數（未限制 10 組、含還沒確認的）, conf: 確認連續慢的組數 }
-function urbanBuild(c, cur, pslow, gapOk, tab) {
-  const all = urbanGroups(cur, tab), conf = gapOk ? all.filter(g => urbanConfirmed(g, pslow)) : [];
+// prevs：前面的資料時間的慢路段集合（新的在前），要有 URBAN_NEED - 1 個、每個這組都慢才算連續慢
+function urbanBuild(c, cur, prevs, gapOk, tab) {
+  const all = urbanGroups(cur, tab), enough = Array.isArray(prevs) && prevs.length >= URBAN_NEED - 1;
+  const conf = gapOk && enough ? all.filter(g => prevs.slice(0, URBAN_NEED - 1).every(p => urbanConfirmed(g, p))) : [];
   conf.sort((a, b) => a.v - b.v || b.km - a.km);
   return { items: conf.slice(0, URBAN_MAX).map(urbanItem), g: all.length, conf: conf.length };
 }
@@ -755,7 +763,7 @@ async function urbanSections(kv, c, now, ci, call, cnt) {
 }
 
 // 一輪：兩城依序抓。io：{ kv, token(force), expired(tk), gate(), count(ep, calls, bytes, est), cnt, env }；period：多久抓一次（毫秒）
-// st.urban = { v:1, c: { tpe: { ok, at 資料時間, okAt, err, fails, items, slow 現在慢的, pat 上一個資料時間, pslow, rows, g, conf, secTry, secErr } } }
+// st.urban = { v:1, c: { tpe: { ok, at 資料時間, okAt, err, fails, items, slow 現在慢的, prev [{at, slow}] 前面的資料時間（新的在前）, rows, g, conf, secTry, secErr } } }
 async function urbanRound(st, now, period, io) {
   const u = st.urban && st.urban.v === 1 ? st.urban : (st.urban = { v: 1, c: {} });
   const exclude = urbanExcludeSet(io.env);
@@ -785,11 +793,17 @@ async function urbanRound(st, now, period, io) {
       const lv = parseUrbanLive(r.json);
       if (!lv.at) throw new Error('no time');
       // 排除清單改了、資料時間沒變時也要重算：慢路段每輪都用最新的排除清單重篩
-      if (!old.at || lv.at > old.at) { ci.pslow = old.slow || null; ci.pat = old.at || null; ci.at = lv.at; }
+      // 前面的資料時間（新的在前，最多 URBAN_NEED - 1 個）：資料時間往前一格時，原本那筆接到最前面
+      if (!old.at || lv.at > old.at) {
+        const was = Array.isArray(old.prev) ? old.prev : (old.pslow && old.pat ? [{ at: old.pat, slow: old.pslow }] : []);
+        ci.prev = old.at ? [{ at: old.at, slow: old.slow || {} }].concat(was).slice(0, URBAN_NEED - 1) : [];
+        ci.at = lv.at; delete ci.pslow; delete ci.pat;
+      }
       ci.slow = urbanSlowSet(c, lv.rows, sec.tab, exclude);
-      const pslow = ci.pslow ? Object.keys(ci.pslow).reduce((a, id) => { if (sec.tab[id] && !urbanExcluded(exclude, c, sec.tab[id][6], sec.tab[id][1])) a[id] = ci.pslow[id]; return a; }, {}) : null;
-      const gapOk = !!(ci.pat && ci.at > ci.pat && ci.at - ci.pat <= URBAN_GAP_MAX);
-      const b = urbanBuild(c, ci.slow, pslow, gapOk, sec.tab);
+      const prev = (ci.prev || []).map(q => ({ at: q.at, slow: Object.keys(q.slow || {}).reduce((a, id) => { if (sec.tab[id] && !urbanExcluded(exclude, c, sec.tab[id][6], sec.tab[id][1], id)) a[id] = q.slow[id]; return a; }, {}) }));
+      let gapOk = prev.length >= URBAN_NEED - 1, tt = ci.at;
+      prev.slice(0, URBAN_NEED - 1).forEach(q => { if (!(q.at && tt > q.at && tt - q.at <= URBAN_GAP_MAX)) gapOk = false; tt = q.at; });
+      const b = urbanBuild(c, ci.slow, prev.map(q => q.slow), gapOk, sec.tab);
       Object.assign(ci, { ok: true, okAt: now, err: null, fails: 0, items: b.items, rows: lv.rows.length, g: b.g, conf: b.conf });
       out[c] = 'ok';
     } catch (e) {

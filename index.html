@@ -9202,7 +9202,7 @@ function rnUrbBodyHtml(keys, urb, now){
   if(keys.indexOf('ntpc')>=0) h += '<div style="font-size:12px;color:var(--text-muted);margin:6px 0 4px"><b style="color:var(--text);font-size:13px">新北市</b></div><div style="'+NOTE+'">新北目前沒有這類資料。</div>';
   var gov = cs.map(function(k){ return RN_URB_GOV[k]; }).join('、');
   return h + '<div style="font-size:11px;color:var(--text-muted);line-height:1.65;margin-top:10px">'+
-    (cs.length ? '只列連續兩次都很慢('+cs.map(function(k){ return k==='tpe' ? '台北一般道 20、快速道路和高架 35' : '桃園 15'; }).join('、')+' km/h 以下)、約 300 公尺以上的路段,每個城市最多 10 組,最慢的排前面;時速是路段平均,大約是 3～10 分鐘前的車況。沒有資料的路段不列,也不代表順;點一組看 Google 地圖路況。<br>資料來源:交通部運輸資料流通服務平臺(TDX)/'+gov+'政府(資料來源單位),僅供參考。<br>' : '')+
+    (cs.length ? '只列連續三次都很慢('+cs.map(function(k){ return k==='tpe' ? '台北一般道 15、快速道路和高架 30' : '桃園 15'; }).join('、')+' km/h 以下)、約 500 公尺以上的路段,每個城市最多 10 組,最慢的排前面;時速是路段平均,大約是 3～10 分鐘前的車況。沒有資料的路段不列,也不代表順;點一組看 Google 地圖路況。<br>資料來源:交通部運輸資料流通服務平臺(TDX)/'+gov+'政府(資料來源單位),僅供參考。<br>' : '')+
     '開車時請勿操作。</div>';
 }
 function rnSheetHtml(){
@@ -12776,13 +12776,13 @@ function openSettingsModal(){
   paintIconFields();
   settingsSnap = settingsSnapshot();
 }
-var APP_VERSION = '2026.11.30.1';
+var APP_VERSION = '2026.12.02.1';
 // what changed, newest first: [the version it arrived in, text, 'app' = only shown in the installed app].
 // A driver sees only the lines newer than the version they last saw. Fixes they would not notice one by one are
 // summed up in one short line, so drivers still see the app is looked after: 雲端同步更穩定 / 系統除錯優化 /
 // 備份功能優化 / 分析功能優化 / 記帳功能優化 / 設定功能優化 (add a few words on what got better when it helps).
 var WHATS_NEW = [
-  ['2026.11.30.1', '🏙️ 路況快報多一個「市區」分頁(台北市、桃園市):你選的城市裡,現在很慢的市區路段,最慢的排前面,點一組看地圖路況。只列連續兩次都慢、約 300 公尺以上的,沒有資料的路段不列、也不代表順。新北目前沒有這類資料。不想看可以在路況快報的 ⚙️ 關掉「顯示市區分頁」', '', {tab:'entry', find:'路況快報'}],
+  ['2026.12.02.1', '🏙️ 路況快報多一個「市區」分頁(台北市、桃園市):你選的城市裡,現在很慢的市區路段,最慢的排前面,點一組看地圖路況。只列連續三次都慢、約 500 公尺以上的,整天都很慢的固定路段(施工或偵測器問題)不列,沒有資料的路段不列、也不代表順。新北目前沒有這類資料。不想看可以在路況快報的 ⚙️ 關掉「顯示市區分頁」', '', {tab:'entry', find:'路況快報'}],
   ['2026.11.27.7', '☕ 按了「休息」忘了按下班的情形:休息超過 3 小時再按下班,會問你是不是那時候就下班了,選「22:40 就下班了」就不會多出一大段休息時間(睡過營業日分界的也會把多算的休息還回去);打開記帳本時,休息已經超過 3 小時,也會問你要不要結束休息。都是問你,不會自己決定'],
   ['2026.11.27.5', '⏱️ 歷史頁補填工時、休息時間改成「幾小時」「幾分」兩格,不用再自己換算成小數:8 小時 20 分就填 8 和 20,分超過 59 會自動進位。以前填的照樣帶出來', '', {tab:'history', find:'休息時間', day:true}],
   ['2026.11.27.4', '🧭 新增「儀表板讀數」(免費,預設關閉,到 ⚙️ 功能開關打開):上班、下班打卡時各抄一次儀表板里程,App 幫你算今天開了幾公里(含空車、等單),每公里實收就算得出來;上班會先填好上次下班的數字,沒開過車直接按確定。加油時勾「這次有加滿」並填里程,每公升可跑改用加滿到加滿算。不用定位、不耗電', '', {set:'features'}],
