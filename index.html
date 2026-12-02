@@ -836,6 +836,10 @@ function fmtMoney(n){
 // 11/26 (比對_功能介面與競品交叉檢視 B): hours a driver reads at a glance are 「6 小時 11 分」, not 「6.18 小時」;
 // decimals stay only where hours are typed or added up (歷史 inputs, CSV)
 function fmtHM(h){ var m = Math.round((+h||0)*60); if(m<=0) return '0 分'; var hh = Math.floor(m/60), mm = m%60; return hh ? hh+' 小時'+(mm ? ' '+mm+' 分' : '') : mm+' 分'; }
+// 12/2: every hours figure a driver reads is 「5 小時 30 分」, never 「5.5 小時」 (fmtHM). The calendar cell is narrow, so it
+// gets 「5時30分」 and, when even that does not fit, 「5時30」; the PDF's big-number card gets the number and its unit apart
+function fmtHMcell(h, short){ var m = Math.round((+h||0)*60); if(m<=0) return ''; var hh = Math.floor(m/60), mm = m%60; return hh ? hh+'時'+(mm ? mm+(short ? '' : '分') : '') : mm+'分'; }
+function fmtHMhtml(h){ var m = Math.round((+h||0)*60); if(m<=0) return '0 <small>分</small>'; var hh = Math.floor(m/60), mm = m%60; return (hh ? hh+' <small>小時</small>' : '')+(hh && mm ? ' ' : '')+(mm ? mm+' <small>分</small>' : ''); }
 function fmtNum(n,d){
   if(n==null||isNaN(n)) return '-';
   return (+n).toLocaleString('zh-Hant-TW',{minimumFractionDigits:d||0,maximumFractionDigits:d||0});
@@ -4926,7 +4930,7 @@ function renderEntry(){
   if(uiShow('shift') && carriedOpen(t, meta)){
     // a shift carried over the boundary: one line says where its first part went (11/22)
     var cMs = carriedMs(t, meta), cP = addDays(t, -1);
-    h += '<div style="font-size:11.5px;color:var(--text-muted);line-height:1.6;padding:0 0 6px">🌙 這一班 '+hhmm(meta.shiftFrom)+' 開始,'+hhmm(meta.carryAt)+' 前的 '+fmtNum(cMs/3600000,1)+' 小時算在 '+mdOf(cP)+'(這一班共 '+fmtNum((cMs+liveWorked)/3600000,1)+' 小時)</div>';
+    h += '<div style="font-size:11.5px;color:var(--text-muted);line-height:1.6;padding:0 0 6px">🌙 這一班 '+hhmm(meta.shiftFrom)+' 開始,'+hhmm(meta.carryAt)+' 前的 '+fmtHM(cMs/3600000)+'算在 '+mdOf(cP)+'(這一班共 '+fmtHM((cMs+liveWorked)/3600000)+')</div>';
   }
   if(uiShow('shift')) h += breakRow;
   if(uiShow('liveRate')) h += '<div class="daily-row"><span class="l">目前時薪</span><span class="hours-badge" style="color:var(--income)">'+rateText(periodRate(t, t).rate)+'</span></div>';
@@ -5131,7 +5135,7 @@ function renderHistory(){
     if(calShow==='net'){ if(net){ cellTxt = (net>0?'+':'')+calAmount(net); cellShort = (net>0?'+':'')+calAmount(net, true); } }
     else {
       var dh = totalHoursInRange(ds, ds), inc = incByDay[ds]||0;
-      if(calShow==='hours'){ if(dh>0){ cellTxt = (Math.round(dh*10)/10)+'h'; cellSaid = ',工時 '+(Math.round(dh*10)/10)+' 小時'; } }
+      if(calShow==='hours'){ if(dh>0){ cellTxt = fmtHMcell(dh); cellShort = fmtHMcell(dh, true); cellSaid = ',工時 '+fmtHM(dh); } }
       else if(dh>=RATE_MIN_H && inc>0){ cellTxt = calAmount(inc/dh); cellShort = calAmount(inc/dh, true); cellSaid = ',平均時薪 '+Math.round(inc/dh)+' 元'; }
       net = cellTxt ? 1 : 0;
     }
@@ -5652,7 +5656,7 @@ function fcRealHtml(S){
   h += '<div style="'+FC_NOTE+'">⏱️ 每小時實收是<b>估算</b>:上一趟下車到這一趟下車的時間(等單＋接客＋載客)算給這一趟的車隊。同時開好幾個車隊 App 時分不出來,等單時間算給接到的那一家。有記到上班時間的日子(2026.11.19.11 版以後的打卡),上班後、休息結束後的第一趟,從打卡或休息結束算起;以前的日子或在「歷史」改過工時的,空檔超過 '+(EMPTY_GAP_CAP_MIN/60)+' 小時當成休息不算,第一趟從按「接到單了」算起,沒按就只算載客時間。載客中接到的下一單(無縫接單)等單算 0。'+
     (S.anyCx ? '<br>被取消的單:從接單到取消的時間算給那單選的車隊(只算上班時間、不跟載客重疊),下一趟從最後一次取消起算;取消費算進那家的每小時實收。'+(S.cxFree>=0.5 ? '沒選車隊的取消單共 '+fmtNum(S.cxFree,0)+' 分鐘,沒有算給哪一家。' : '') : '')+
     (S.timedN ? '<br>有按上下車的 '+S.timedN+' 趟中,'+S.punchN+' 趟有對到上班時間。' : '')+
-    (S.worked > S.allMin/60 + 0.05 ? '<br>這段期間打卡 '+fmtNum(S.worked,1)+' 小時,其中 '+fmtNum(S.allMin/60,1)+' 小時算給了各趟;其餘(最後一趟到下班、沒按上下車的趟,以及沒記到上班時間那幾天第一趟以前)分不出是哪一家,沒有算進去,所以各車隊的每小時實收通常會比平均時薪高一些。' : '')+'</div>';
+    (S.worked > S.allMin/60 + 0.05 ? '<br>這段期間打卡 '+fmtHM(S.worked)+',其中 '+fmtHM(S.allMin/60)+'算給了各趟;其餘(最後一趟到下班、沒按上下車的趟,以及沒記到上班時間那幾天第一趟以前)分不出是哪一家,沒有算進去,所以各車隊的每小時實收通常會比平均時薪高一些。' : '')+'</div>';
   h += fcSlotsHtml(S) + fcPayHtml(S) + fcLenHtml(S);
   return h;
 }
@@ -7137,7 +7141,7 @@ function summaryHtml(S){
   if(p.kind==='month'){
     h += '<div class="card" style="padding:10px 14px;margin-bottom:12px;font-size:12.5px;line-height:1.7">'+
       '<b>📋 官方參考</b>(交通部 '+OFFICIAL_TAXI_REF.year+' 年調查,全國專職司機)<br>'+
-      '每月總車資平均 '+fmtMoney(OFFICIAL_TAXI_REF.monthGross)+'、每天營業 '+OFFICIAL_TAXI_REF.dailyHours+' 小時<br>'+
+      '每月總車資平均 '+fmtMoney(OFFICIAL_TAXI_REF.monthGross)+'、每天營業 '+fmtHM(OFFICIAL_TAXI_REF.dailyHours)+'<br>'+
       '你這個月總車資 '+fmtMoney(s.gross)+(s.days?'、平均每天 '+fmtHM(s.hours/s.days):'')+
       '<div style="font-size:11px;color:var(--text-muted);margin-top:4px">官方平均含傳統小黃與多元,未扣平台費。</div></div>';
   }
@@ -7824,7 +7828,7 @@ function reportObservations(R){
     if(R.hasPrev && !R.prevCut && d!=null && Math.abs(d)>=5) o.push('變動支出比'+pw+(d>0?'多':'少')+' '+Math.abs(d).toFixed(0)+'%'+(big ? ',最大的一項是'+big.label+'('+rN(big.amt)+' 元)' : '')+'。');
     else if(big) o.push('支出最大的一項是'+big.label+'('+rN(big.amt)+' 元),佔變動支出 '+Math.round(big.amt/R.varGross*100)+'%。');
   }
-  if(s.hours>0 && s.days>0) o.push('營業 '+s.days+' 天,平均每個營業日上班 '+fmtNum(s.hours/s.days,1)+' 小時。');
+  if(s.hours>0 && s.days>0) o.push('營業 '+s.days+' 天,平均每個營業日上班 '+fmtHM(s.hours/s.days)+'。');
   var bad = R.pay.filter(function(x){ return !x.changed && Math.abs(x.diff)>=1; }), chg = R.pay.filter(function(x){ return x.changed; }).length;
   if(bad.length) o.push('有 '+bad.length+' 筆撥款金額對不上,合計差 '+rN(Math.abs(bad.reduce(function(a, x){ return a+x.diff; }, 0)))+' 元,記得到平台明細核對。');
   if(chg) o.push('有 '+chg+' 筆撥款確認之後,撥款規則改過或那批紀錄有增減,沒有算進對不上;可以到「撥款」頁重新對帳。');
@@ -7876,7 +7880,7 @@ function rptPage(R, title, body, n){
 function rptHighlights(R){
   var s = R.s, v = R.prev, pw = R.p.prevWord, vd = rptVerdict(R);
   var mc = function(icon, label, val, unit, cmp, bg, bd, color){
-    return '<div class="rp-card rp-mc" style="background:'+bg+';border-color:'+bd+'"><div class="rp-lab">'+rIc(icon)+' '+label+'</div><div class="rp-v"'+(color?' style="color:'+color+'"':'')+'>'+val+' <small>'+unit+'</small></div><div class="rp-cmp">'+cmp+'</div></div>';
+    return '<div class="rp-card rp-mc" style="background:'+bg+';border-color:'+bd+'"><div class="rp-lab">'+rIc(icon)+' '+label+'</div><div class="rp-v"'+(color?' style="color:'+color+'"':'')+'>'+val+(unit ? ' <small>'+unit+'</small>' : '')+'</div><div class="rp-cmp">'+cmp+'</div></div>';
   };
   var pc = R.hasPrev ? v : {}, cards = [];
   // RR-03: against a part period the totals are not compared; 時薪 still is, naming the days it has (enough of them)
@@ -7886,7 +7890,7 @@ function rptHighlights(R){
   cards.push(mc('🚕', '趟數', rN(s.trips), '趟', chg(s.trips, R.hasPrev?pc.trips:null), '#E5F1E0', '#C9DFBF'));
   // hours are only there for drivers who punch in and out
   if(s.hours>0){
-    cards.push(mc('⏰', '工作時數', fmtNum(s.hours,1), '小時', chg(s.hours, (R.hasPrev && pc.hours>0)?pc.hours:null, 'neutral'), '#E5F1E0', '#C9DFBF'));
+    cards.push(mc('⏰', '工作時數', fmtHMhtml(s.hours), '',chg(s.hours, (R.hasPrev && pc.hours>0)?pc.hours:null, 'neutral'), '#E5F1E0', '#C9DFBF'));
     var rateCmp = !R.prevCut ? rptChange(s.rate, R.hasPrev?pc.rate:null, pw)
       : rateOf(v)!=null ? rptChange(s.rate, rateOf(v), pw+'('+mdStr(R.prevFirst)+' 起 '+v.days+' 天)')
       : '<span class="rp-flat">'+pw+'的紀錄還不夠,下次再比</span>';
@@ -7998,7 +8002,7 @@ function rptObsPage(R){
     h += '<div class="rp-card" style="margin-top:5mm"><div class="rp-h3">'+rIc('🏛')+' 官方參考</div><table class="rp-pay">'+
       '<tr><th></th><th>官方平均</th><th>你'+p.word+'</th></tr>'+
       '<tr><td>每月總車資</td><td>'+rN(ref.monthGross)+' 元</td><td>'+rN(R.gross)+' 元</td></tr>'+
-      ((s.hours>0 && s.days>0) ? '<tr><td>每天營業時數</td><td>'+fmtNum(ref.dailyHours,1)+' 小時</td><td>'+fmtNum(s.hours/s.days,1)+' 小時</td></tr>' : '')+
+      ((s.hours>0 && s.days>0) ? '<tr><td>每天營業時數</td><td>'+fmtHM(ref.dailyHours)+'</td><td>'+fmtHM(s.hours/s.days)+'</td></tr>' : '')+
       '</table><div class="rp-fine" style="margin-top:2mm">交通部《計程車營運狀況調查》'+ref.year+' 年,全國專職司機。官方平均含傳統小黃與多元,未扣平台費。只列數字,不做比較。</div></div>';
   }
   h += rptBubble('🌟', p.word+'也辛苦了!', '每一趟辛苦,都算得清楚。'+p.next+'繼續加油。', 'background:#FCEBD2;margin-top:6mm;justify-content:center');
@@ -9819,7 +9823,7 @@ function yearReportData(year){
 }
 function yearReportCsv(year){
   var d = yearReportData(year), r2 = function(x){ return Math.round(x); };
-  var head = ['月份','營業天數','趟數','車資','小費','平台手續費','實收'].concat(allCats().map(function(c){ return '支出-'+c.label; })).concat(['變動支出合計','平台過路費退款','固定成本攤提','淨利','里程km','工時(小時)']);
+  var head = ['月份','營業天數','趟數','車資','小費','平台手續費','實收'].concat(allCats().map(function(c){ return '支出-'+c.label; })).concat(['變動支出合計','平台過路費退款','固定成本攤提','淨利','里程km','工時(小時)','工時(幾小時幾分)']);
   var lines = [head];
   var tot = null;
   d.rows.forEach(function(r){
@@ -9828,6 +9832,8 @@ function yearReportCsv(year){
     tot = tot ? tot.map(function(v,i){ return i===0?v:+(v+(+line[i]||0)).toFixed(2); }) : ['全年合計'].concat(line.slice(1).map(function(v){ return +v||0; }));
   });
   lines.push(tot);
+  // 12/2: the 工時(小時) column stays a number (a sheet can add it up); the last column says the same as 「5 小時 30 分」
+  for(var li=1; li<lines.length; li++) lines[li].push(fmtHM(lines[li][lines[li].length-1]));
   lines.push([]);
   lines.push(['平台','趟數','車資(含小費)','平台手續費','實收']);
   d.plat.forEach(function(p){ lines.push([p.label, p.trips, r2(p.gross), r2(p.fee), r2(p.net)]); });
@@ -11280,7 +11286,7 @@ function checkRestReminder(){
   var live = m.workedMs + (m.segmentStart ? now-m.segmentStart : 0) + carriedMs(t, m), dayH = restDayHours();
   if(dayH>0 && live >= dayH*3600000 && !m.dayLongWarned){
     m.dayLongWarned = true; saveQuiet();
-    openModal('<div class="modal-title">🌙 '+(carried ? '這一班' : '今天')+'已經上班 '+fmtNum(live/3600000,1)+' 小時<button class="close" data-act="close-modal">'+ICON_CLOSE+'</button></div>'+
+    openModal('<div class="modal-title">🌙 '+(carried ? '這一班' : '今天')+'已經上班 '+fmtHM(live/3600000)+'<button class="close" data-act="close-modal">'+ICON_CLOSE+'</button></div>'+
       '<div style="font-size:13.5px;line-height:1.75;margin-bottom:14px">'+nickCall()+(carried ? '這一班' : '今天')+'開很久了,注意精神狀況,累了就早點收工休息。</div>'+
       '<div class="btn-row"><button class="btn btn-primary" data-act="close-modal">知道了</button></div>'+
       '<div style="text-align:right;margin-top:10px"><a data-act="co-ask" style="font-size:12.5px;color:var(--accent);cursor:pointer;font-weight:700">忘了按下班打卡?按這裡補登 ›</a></div>');
@@ -12776,12 +12782,13 @@ function openSettingsModal(){
   paintIconFields();
   settingsSnap = settingsSnapshot();
 }
-var APP_VERSION = '2026.12.02.1';
+var APP_VERSION = '2026.12.02.2';
 // what changed, newest first: [the version it arrived in, text, 'app' = only shown in the installed app].
 // A driver sees only the lines newer than the version they last saw. Fixes they would not notice one by one are
 // summed up in one short line, so drivers still see the app is looked after: 雲端同步更穩定 / 系統除錯優化 /
 // 備份功能優化 / 分析功能優化 / 記帳功能優化 / 設定功能優化 (add a few words on what got better when it helps).
 var WHATS_NEW = [
+  ['2026.12.02.2', '⏱️ 工作時數、休息這些時間,畫面和 PDF 報表上一律改成「5 小時 30 分」,不再顯示「5.5 小時」:今日報告和經營摘要的工作時數、跨過換日的那一班、上班太久提醒、歷史日曆的工時格、車隊比較的說明都改了。時薪的算法沒變;年度報表 CSV 多一欄「工時(幾小時幾分)」,原本的數字欄照舊,試算表還是能加總'],
   ['2026.12.02.1', '🏙️ 路況快報多一個「市區」分頁(台北市、桃園市):你選的城市裡,現在很慢的市區路段,最慢的排前面,點一組看地圖路況。只列連續三次都慢、約 500 公尺以上的,整天都很慢的固定路段(施工或偵測器問題)不列,沒有資料的路段不列、也不代表順。新北目前沒有這類資料。不想看可以在路況快報的 ⚙️ 關掉「顯示市區分頁」', '', {tab:'entry', find:'路況快報'}],
   ['2026.11.27.7', '☕ 按了「休息」忘了按下班的情形:休息超過 3 小時再按下班,會問你是不是那時候就下班了,選「22:40 就下班了」就不會多出一大段休息時間(睡過營業日分界的也會把多算的休息還回去);打開記帳本時,休息已經超過 3 小時,也會問你要不要結束休息。都是問你,不會自己決定'],
   ['2026.11.27.5', '⏱️ 歷史頁補填工時、休息時間改成「幾小時」「幾分」兩格,不用再自己換算成小數:8 小時 20 分就填 8 和 20,分超過 59 會自動進位。以前填的照樣帶出來', '', {tab:'history', find:'休息時間', day:true}],
