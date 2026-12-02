@@ -4825,7 +4825,7 @@ function renderEntry(){
   var platformTotals = {};
   todayRecs.forEach(function(r){ platformTotals[r.platform]=(platformTotals[r.platform]||0)+computeNetRevenue(r)+(+r.tip||0); });
 
-  var h = moveNoticeHtml() + saveFailBannerHtml() + inAppWarningHtml() + (inAppBrowser() ? '' : tabWarningHtml()) + backupReminderHtml() + cloudConflictHtml() + cloudStaleHtml() + startCardHtml() + metroWalletHomeHtml() + vehHomeHtml() + summaryHomeHtml() + fontAskHtml() + cutCrossHintHtml() + uberCutHintHtml();
+  var h = moveNoticeHtml() + saveFailBannerHtml() + inAppWarningHtml() + (inAppBrowser() ? '' : tabWarningHtml()) + backupReminderHtml() + cloudConflictHtml() + cloudStaleHtml() + startCardHtml() + metroWalletHomeHtml() + vehHomeHtml() + summaryHomeHtml() + fontAskHtml() + cutCrossHintHtml() + uberCutHintHtml() + dayFixHomeHtml();
   if(state.syncUrl && cloudAuthStatus==='bad'){
     h += '<div class="card" style="border-color:var(--expense);margin-bottom:12px;padding:12px 14px;font-size:12.5px;line-height:1.6"><b style="color:var(--expense)">⚠️ 雲端密碼不對,資料沒有同步到雲端</b><br>手機裡的帳都還在。請到右上角設定確認「雲端密碼」,改好後會自動補送。</div>';
   }
@@ -10930,6 +10930,86 @@ function cutCrossHintHtml(){
   }
   return h + '</div>';
 }
+/* 日期和下車時間對不上的單 (12/02): before 2026.11.27.8 a fare of a trip dropped off before the boundary but entered after it
+   (or from 歷史 on another day) was put on the day it was entered. A shift's hours stayed on the other day, so the two
+   days' 時薪 were off. Nothing is moved on its own (the driver may have changed the 營業日分界 since, which does not re-date
+   old entries): a card on the home page says how many there are, 看看 lists each one (原本記的日 → 下車的營業日), and only
+   「全部改成下車那天」 changes them, after the ledger as it is has been kept as a 還原前 copy. The old date stays in
+   r.dateWas. 撥款 is not touched (settleDateOf already goes by the 下車 time). 「這些日期沒有錯」 keeps them out for good
+   (state.dayFixSkip, record keys); 先不要 asks again in a week (state.dayFixLater). Never asked while a shift is open. */
+var DAYFIX_SNOOZE_MS = 7*86400000, dayFixMemo = null, dayFixBusy = false;
+function dayFixList(){
+  var cut = dayCutoffHour();
+  if(dayFixMemo && dayFixMemo.gen===dataGen && dayFixMemo.st===state && dayFixMemo.cut===cut) return dayFixMemo.val;
+  var skip = {}; (Array.isArray(state.dayFixSkip) ? state.dayFixSkip : []).forEach(function(k){ skip[k] = true; });
+  var out = [];
+  (state.records||[]).forEach(function(r){
+    if(!r || typeof r!=='object' || !r.dropoff || skip[payoutRecKey(r)]) return;
+    var dt = tripTs(r.dropoff); if(!dt || !/^\d{4}-\d{2}-\d{2}$/.test(String(r.date||''))) return;
+    var to = businessDayOf(dt);
+    if(to!==r.date) out.push({r:r, from:r.date, to:to, drop:dt});
+  });
+  out.sort(function(a, b){ return a.drop-b.drop; });
+  dayFixMemo = {gen:dataGen, st:state, cut:cut, val:out};
+  return out;
+}
+function dayFixHomeHtml(){
+  if(shiftOpenAny() || ledgerTooNew) return '';
+  if(+state.dayFixLater>0 && Date.now()-state.dayFixLater<DAYFIX_SNOOZE_MS) return '';
+  var L = dayFixList(); if(!L.length) return '';
+  var b = 'flex:1;padding:9px 6px;border-radius:10px;border:1px solid var(--border);background:var(--surface-sunken);color:var(--text);font-weight:700;font-size:13px;cursor:pointer;font-family:inherit';
+  return '<div class="card" id="dayFixHint" style="margin-bottom:12px;padding:12px 14px"><div style="font-size:13.5px;line-height:1.6;margin-bottom:10px">🗓️ 有 <b>'+L.length+'</b> 筆車資,下車是前一個營業日,卻記在後一天。要看看、改成下車那天嗎?</div>'+
+    '<div style="display:flex;gap:8px"><button data-act="dayfix-open" style="'+b+';border-color:var(--accent-strong);background:var(--accent-soft)">看看</button><button data-act="dayfix-later" style="'+b+'">先不要</button></div></div>';
+}
+function openDayFixModal(){
+  var L = dayFixList(); if(!L.length){ closeModal(); renderAll(); return; }
+  var h = '<div class="modal-title">🗓️ 日期和下車時間對不上的車資<button class="close" data-act="close-modal">'+ICON_CLOSE+'</button></div>';
+  h += '<div style="font-size:13px;line-height:1.7;margin-bottom:10px">以前的版本,下車後過了換日時間才記的車資,日期會記成「記帳那一天」。下面 '+L.length+' 筆,下車的營業日和記的日期不一樣。改成下車那天,兩天的營收和平均時薪會更準;撥款日不會變。</div>';
+  L.slice(0, 12).forEach(function(x){
+    h += '<div class="list-item"><div class="li-body"><div class="li-title">'+esc(platformDef(x.r.platform).label)+' '+fmtMoney((+x.r.revenue||0)+(+x.r.tip||0))+'</div><div class="li-sub">下車 '+esc(mdHm(x.drop))+' · 記在 '+esc(mdOf(x.from))+' → 改成 '+esc(mdOf(x.to))+'</div></div></div>';
+  });
+  if(L.length>12) h += '<div style="font-size:12px;color:var(--text-muted);margin:6px 0">還有 '+(L.length-12)+' 筆。</div>';
+  h += '<button class="btn btn-primary" style="width:100%;min-height:48px;margin:12px 0 8px" data-act="dayfix-apply">全部改成下車那天('+L.length+' 筆)</button>';
+  h += '<button class="btn btn-ghost" style="width:100%;min-height:44px;margin-bottom:8px" data-act="dayfix-skip">這些日期沒有錯,不用再問</button>';
+  h += '<div style="text-align:center"><a data-act="dayfix-later" role="button" tabindex="0" style="font-size:12.5px;color:var(--text-muted);cursor:pointer;text-decoration:underline">先不要,一星期後再問</a></div>';
+  h += '<div style="font-size:11.5px;color:var(--text-muted);margin-top:10px;line-height:1.6">改之前會先把現在的帳另外保留一份(⚙️ 的「還原前保留的帳」可以換回,換回是整本取代,連之後記的帳也會換掉)。原本的日期也會留在那一筆裡。換日時間改過的帳,有些單日期本來就是照舊的設定記的;確定沒錯的請按「沒有錯」。</div>';
+  openModal(h);
+}
+function dayFixApply(){
+  if(dayFixBusy) return; dayFixBusy = true;
+  var tries = 0;
+  function fin(){ dayFixBusy = false; }
+  function go(){
+    var L = dayFixList(); if(!L.length){ fin(); closeModal(); renderAll(); return; }
+    flushWrite();
+    var genAtCopy = dataGen;
+    keepUndoCopy('修正營業日前', function(kept, entry){
+      if(!kept){ fin(); alert('沒辦法先把目前的帳另外保留一份(手機空間可能不夠),所以這次沒有修正。\n\n目前的帳沒有任何改變。'); return; }
+      if(dataGen!==genAtCopy){
+        undoDiscard(entry);
+        if(++tries<3){ go(); return; }
+        fin(); alert('帳本剛剛還在變動,這次沒有修正。\n\n目前的帳沒有任何改變,請再試一次。'); return;
+      }
+      undoAdd(entry);
+      var n = 0, now = Date.now();
+      L.forEach(function(x){ if(x.r.date===x.from){ x.r.dateWas = x.from; x.r.date = x.to; n++; } });
+      state.dayFixDone = {at:now, n:n};
+      save(function(ok){ fin(); if(ok) showToast('✓ 已把 '+n+' 筆車資改成下車那天', 4000); });
+      closeModal(); renderAll();
+    });
+  }
+  go();
+}
+function dayFixCmd(cmd){
+  if(cmd==='dayfix-open'){ openDayFixModal(); }
+  else if(cmd==='dayfix-apply'){ dayFixApply(); }
+  else if(cmd==='dayfix-later'){ state.dayFixLater = Date.now(); save(); closeModal(); renderAll(); showToast('好,一星期後再問', 3000); }
+  else if(cmd==='dayfix-skip'){
+    var ks = Array.isArray(state.dayFixSkip) ? state.dayFixSkip.slice() : [];
+    dayFixList().forEach(function(x){ var k = payoutRecKey(x.r); if(ks.indexOf(k)<0) ks.push(k); });
+    state.dayFixSkip = ks; save(); closeModal(); renderAll(); showToast('好,這些不會再問', 3000);
+  }
+}
 function fontAskHtml(){
   if(state.fontAsked) return '';
   var b = 'flex:1;padding:9px 0;border-radius:10px;border:1px solid var(--border);background:var(--surface-sunken);color:var(--text);font-weight:700;cursor:pointer;font-family:inherit';
@@ -12782,12 +12862,13 @@ function openSettingsModal(){
   paintIconFields();
   settingsSnap = settingsSnapshot();
 }
-var APP_VERSION = '2026.12.02.2';
+var APP_VERSION = '2026.12.02.3';
 // what changed, newest first: [the version it arrived in, text, 'app' = only shown in the installed app].
 // A driver sees only the lines newer than the version they last saw. Fixes they would not notice one by one are
 // summed up in one short line, so drivers still see the app is looked after: 雲端同步更穩定 / 系統除錯優化 /
 // 備份功能優化 / 分析功能優化 / 記帳功能優化 / 設定功能優化 (add a few words on what got better when it helps).
 var WHATS_NEW = [
+  ['2026.12.02.3', '🗓️ 補強營業日歸屬:以前的版本,下車後過了換日時間才記的車資,會記成「記帳那一天」,兩天的營收和平均時薪會差一點。現在帳裡如果有這樣的舊單,記帳頁會問你要不要改成下車那天;不會自己改,改之前會先另存一份備份,撥款日不受影響。新記的帳都照下車時間歸日,不用處理'],
   ['2026.12.02.2', '⏱️ 工作時數、休息這些時間,畫面和 PDF 報表上一律改成「5 小時 30 分」,不再顯示「5.5 小時」:今日報告和經營摘要的工作時數、跨過換日的那一班、上班太久提醒、歷史日曆的工時格、車隊比較的說明都改了。時薪的算法沒變;年度報表 CSV 多一欄「工時(幾小時幾分)」,原本的數字欄照舊,試算表還是能加總'],
   ['2026.12.02.1', '🏙️ 路況快報多一個「市區」分頁(台北市、桃園市):你選的城市裡,現在很慢的市區路段,最慢的排前面,點一組看地圖路況。只列連續三次都慢、約 500 公尺以上的,整天都很慢的固定路段(施工或偵測器問題)不列,沒有資料的路段不列、也不代表順。新北目前沒有這類資料。不想看可以在路況快報的 ⚙️ 關掉「顯示市區分頁」', '', {tab:'entry', find:'路況快報'}],
   ['2026.11.27.7', '☕ 按了「休息」忘了按下班的情形:休息超過 3 小時再按下班,會問你是不是那時候就下班了,選「22:40 就下班了」就不會多出一大段休息時間(睡過營業日分界的也會把多算的休息還回去);打開記帳本時,休息已經超過 3 小時,也會問你要不要結束休息。都是問你,不會自己決定'],
@@ -14456,6 +14537,7 @@ document.addEventListener('click', function(e){
     state.uberCutHint = true; save(); renderAll();
     showToast(arg==='set' ? '已改成凌晨 04:00 換日' : '好,維持 '+pad(dayCutoffHour())+':00 換日');
   }
+  else if(cmd==='dayfix-open' || cmd==='dayfix-apply' || cmd==='dayfix-later' || cmd==='dayfix-skip'){ dayFixCmd(cmd); }
   else if(cmd==='cut-cross'){
     var ccH = +arg;
     if(arg!=='keep' && shiftOpenAny()){ showToast('上班中不能改營業日分界,下班打卡後再改', 4000); renderAll(); return; }
