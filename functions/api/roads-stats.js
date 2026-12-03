@@ -41,7 +41,7 @@ const CITIES = {
   tpe:  { names: ['臺北市', '台北市'], box: [24.96, 25.21, 121.45, 121.67], tdx: [['City/Taipei', FAST]] },
   ntpc: { names: ['新北市'], box: [24.67, 25.30, 121.28, 122.01], tdx: [['City/NewTaipei', SLOW]] },
   tyc:  { names: ['桃園市', '桃園縣'], box: [24.59, 25.12, 120.98, 121.48], tdx: [['City/Taoyuan', SLOW]] },
-  kel:  { names: ['基隆市'], box: [25.04, 25.20, 121.62, 121.82], tdx: [] },
+  kel:  { names: ['基隆市'], box: [25.04, 25.20, 121.62, 121.82], tdx: [['City/Keelung', MID]] },
   ila:  { names: ['宜蘭縣'], box: [24.30, 24.99, 121.30, 121.96], tdx: [['City/YilanCounty', MID]] },   // 11/25 改每 15 分鐘：只有零星施工；先觀察原始筆數一週
   hsz:  { names: ['新竹市', '新竹縣'], box: [24.43, 24.95, 120.88, 121.42], tdx: [] },
   mlc:  { names: ['苗栗縣'], box: [24.25, 24.75, 120.62, 121.27], tdx: [['City/MiaoliCounty', SLOW]] },
@@ -1090,6 +1090,32 @@ function geoHtml(g, now) {
   return h;
 }
 
+// TDX 每小時新增事件（Worker 12/3 起記錄；規劃各時段多久抓一次用）。自己常跑的（台北、新北、桃園、宜蘭、國道、省道）排前面
+const EV_FOCUS = ['City/Taipei', 'City/NewTaipei', 'City/Taoyuan', 'City/Keelung', 'City/YilanCounty', 'Freeway', 'Highway'];
+function evHtml(snap) {
+  const e = snap.evh;
+  if (!e || !e.d) return '';
+  const days = Object.keys(e.d).sort();
+  let h = '<h2>TDX 每小時新增事件（規劃各時段多久抓一次用）</h2><p class="muted">「新增」＝這個事件編號最近 3 天沒出現過；從 ' + twDay(e.since) + ' ' + twHm(e.since) + ' 開始記，所以第一天、最後一天都不是整天。' +
+    '每小時抓一次的來源（桃園等），一小時內出現又消失的事件會漏掉。表裡是各天加總，「事故類」＝事故、阻塞、災害、交通障礙。</p>';
+  if (!days.length) return h + '<p class="muted">還沒有新增事件。</p>';
+  const rank = k => { const i = EV_FOCUS.indexOf(k); return i < 0 ? 99 : i; };
+  const keys = Object.keys(snap.src).filter(k => k !== 'pbs').sort((a, b) => rank(a) - rank(b) || (a < b ? -1 : 1));
+  const sum = (k, f) => { const o = new Array(24).fill(0); days.forEach(d => { const x = e.d[d][k]; if (x) x[f].forEach((n, i) => { o[i] += n; }); }); return o; };
+  h += '<div style="overflow-x:auto"><table style="font-size:11px;min-width:640px"><tr><th>來源（' + days.length + ' 天）</th><th></th>' + Array.from({ length: 24 }, (_, i) => '<th style="padding:2px 3px">' + i + '</th>').join('') + '<th>合計</th></tr>';
+  keys.forEach(k => {
+    [['t', '全部'], ['a', '事故類']].forEach(f => {
+      const o = sum(k, f[0]), tot = o.reduce((x, y) => x + y, 0);
+      h += '<tr><td>' + (f[0] === 't' ? esc(SRC_NAMES[k] || k) : '') + '</td><td>' + f[1] + '</td>' + o.map(n => '<td style="padding:2px 3px;text-align:right' + (n ? '' : ';color:#999') + '">' + n + '</td>').join('') + '<td><b>' + tot + '</b></td></tr>';
+    });
+  });
+  h += '</table></div><table><tr><th>日期</th>' + keys.map(k => '<th>' + esc(SRC_NAMES[k] || k) + '</th>').join('') + '</tr>';
+  days.slice().reverse().forEach(d => {
+    h += '<tr><td>' + d + '</td>' + keys.map(k => { const x = e.d[d][k]; return '<td>' + (x ? x.t.reduce((a, b) => a + b, 0) + '（' + x.a.reduce((a, b) => a + b, 0) + '）' : '0') + '</td>'; }).join('') + '</tr>';
+  });
+  return h + '</table><p class="muted">每天欄位：全部（事故類）。</p>';
+}
+
 function page(snap, now, geo) {
   const sim = snap.sim || {}, days = sim.days || {}, keys = Object.keys(days).sort().reverse();
   let h = '<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>路況提醒統計</title>' +
@@ -1105,12 +1131,12 @@ function page(snap, now, geo) {
   h += '<table><tr><th>來源</th><th>多久抓一次</th><th>最後成功</th><th>這一輪</th><th>連續失敗</th><th>' + (snap.v === 2 ? '全國筆數' : '雙北筆數') + '</th></tr>';
   for (const k in snap.src) {
     const s = snap.src[k];
-    h += '<tr><td>' + esc(SRC_NAMES[k] || k) + '</td><td>' + (s.p ? (s.p <= FAST ? '3 分鐘' : s.p < 3600 ? Math.round(s.p / 60) + ' 分鐘' : '每小時') : '—') + '</td><td>' + twHm(s.okAt) + '（' + ago(s.okAt, now) + '）</td><td>' + (s.ok ? '<span class="ok">成功</span>' : '<span class="bad">失敗 ' + esc(s.err) + '</span>') + '</td><td>' + (s.fails || 0) + '</td><td>' + (s.items ? s.items.length : 0) + '</td></tr>';
+    h += '<tr><td>' + esc(SRC_NAMES[k] || k) + '</td><td>' + (s.p ? (s.p < 3600 ? Math.round(s.p / 60) + ' 分鐘' : '每小時') : '—') + '</td><td>' + twHm(s.okAt) + '（' + ago(s.okAt, now) + '）</td><td>' + (s.ok ? '<span class="ok">成功</span>' : '<span class="bad">失敗 ' + esc(s.err) + '</span>') + '</td><td>' + (s.fails || 0) + '</td><td>' + (s.items ? s.items.length : 0) + '</td></tr>';
   }
   if (!snap.tdxOn) h += '<tr><td colspan="6" class="bad">' + (snap.mode && snap.mode !== 'nokey' ? 'TDX 目前沒抓：' + (MODE_NAMES[snap.mode] || '') : 'Worker 沒有設定 TDX 金鑰，只抓警廣') + '</td></tr>';
   h += '</table>';
   h += hxHtml(snap.hx, now) + fwHtml(snap.fw, now);
-  if (snap.v === 2) h += cityHtml(snap) + tdxHtml(snap) + rawHtml(snap);
+  if (snap.v === 2) h += cityHtml(snap) + tdxHtml(snap) + rawHtml(snap) + evHtml(snap);
 
   h += '<h2>每天</h2><table><tr><th>日期</th><th>會推幾批</th><th>候選件數</th><th>最密集 10 分鐘</th><th>重複件（警廣＋TDX 同一件）</th><th>推了之後被排除（1 小時內）</th><th>來源失敗次數</th><th>排程／App 備援 跑幾輪</th></tr>';
   keys.forEach(k => {
@@ -1137,7 +1163,7 @@ function page(snap, now, geo) {
       h += '</table>';
     }
   });
-  return h + geoHtml(geo, now) + '<p class="muted">這頁每次打開都是最新的；Worker 每 3 分鐘更新一次。</p></body></html>';
+  return h + geoHtml(geo, now) + '<p class="muted">這頁每次打開都是最新的；Worker 每分鐘檢查一次、各來源依時段表更新。</p></body></html>';
 }
 
 export async function onRequest(context) {
@@ -1164,13 +1190,13 @@ export async function onRequest(context) {
   if (!snap) { try { snap = await env.ROADS_KV.get(SNAP_KEY, 'json'); } catch (e) {} }
   let geo = null;
   try { geo = await geoStats(env.ROADS_KV, Date.now()); } catch (e) {}
-  if (!snap) return new Response('還沒有資料：Worker 可能還沒跑過（排程每 3 分鐘一次）', { status: 200, headers: Object.assign({ 'Content-Type': 'text/plain; charset=utf-8' }, HEAD) });
+  if (!snap) return new Response('還沒有資料：Worker 可能還沒跑過（排程每分鐘一次）', { status: 200, headers: Object.assign({ 'Content-Type': 'text/plain; charset=utf-8' }, HEAD) });
   const now = Date.now();
   if (new URL(req.url).searchParams.get('format') === 'json') {
     const src = {};
     for (const k in snap.src) { const s = snap.src[k]; src[k] = { ok: s.ok, at: s.at, okAt: s.okAt, err: s.err, fails: s.fails, p: s.p || null, n: s.items ? s.items.length : 0 }; }
     const tdx = snap.tdx ? { mon: snap.tdx.mon, points: +tdxPoints(snap.tdx).toFixed(2), today: +tdxPoints(snap.tdx.day).toFixed(2), calls: snap.tdx.calls, bytes: snap.tdx.bytes, est: snap.tdx.est || 0, day: snap.tdx.day || null, ep: snap.tdx.ep, prev: snap.tdx.prev || null, raw: snap.raw || null } : null;
-    return new Response(JSON.stringify({ v: snap.v, at: snap.at, last: snap.last || null, runs: snap.runs, writes: snap.w, tdxOn: snap.tdxOn, mode: snap.mode || null, budget: snap.budget || null, tdx, src, hx: snap.hx || null, fw: snap.fw ? { ok: snap.fw.ok, at: snap.fw.at, okAt: snap.fw.okAt, err: snap.fw.err, n: snap.fw.n, unk: snap.fw.unk, slow: ((snap.fw.d && snap.fw.d.items) || []).length } : null, days: (snap.sim && snap.sim.days) || {}, geo }), { status: 200, headers: Object.assign({ 'Content-Type': 'application/json; charset=utf-8' }, HEAD) });
+    return new Response(JSON.stringify({ v: snap.v, at: snap.at, last: snap.last || null, runs: snap.runs, writes: snap.w, tdxOn: snap.tdxOn, mode: snap.mode || null, budget: snap.budget || null, tdx, src, hx: snap.hx || null, fw: snap.fw ? { ok: snap.fw.ok, at: snap.fw.at, okAt: snap.fw.okAt, err: snap.fw.err, n: snap.fw.n, unk: snap.fw.unk, slow: ((snap.fw.d && snap.fw.d.items) || []).length } : null, days: (snap.sim && snap.sim.days) || {}, evh: snap.evh ? { since: snap.evh.since, d: snap.evh.d } : null, geo }), { status: 200, headers: Object.assign({ 'Content-Type': 'application/json; charset=utf-8' }, HEAD) });
   }
   return new Response(page(snap, now, geo), { status: 200, headers: Object.assign({ 'Content-Type': 'text/html; charset=utf-8' }, HEAD) });
 }

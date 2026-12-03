@@ -46,7 +46,7 @@ const CITIES = {
   tpe:  { names: ['臺北市', '台北市'], box: [24.96, 25.21, 121.45, 121.67], tdx: [['City/Taipei', FAST]] },
   ntpc: { names: ['新北市'], box: [24.67, 25.30, 121.28, 122.01], tdx: [['City/NewTaipei', SLOW]] },
   tyc:  { names: ['桃園市', '桃園縣'], box: [24.59, 25.12, 120.98, 121.48], tdx: [['City/Taoyuan', SLOW]] },
-  kel:  { names: ['基隆市'], box: [25.04, 25.20, 121.62, 121.82], tdx: [] },
+  kel:  { names: ['基隆市'], box: [25.04, 25.20, 121.62, 121.82], tdx: [['City/Keelung', MID]] },
   ila:  { names: ['宜蘭縣'], box: [24.30, 24.99, 121.30, 121.96], tdx: [['City/YilanCounty', MID]] },   // 11/25 改每 15 分鐘：只有零星施工；先觀察原始筆數一週
   hsz:  { names: ['新竹市', '新竹縣'], box: [24.43, 24.95, 120.88, 121.42], tdx: [] },
   mlc:  { names: ['苗栗縣'], box: [24.25, 24.75, 120.62, 121.27], tdx: [['City/MiaoliCounty', SLOW]] },
@@ -784,7 +784,8 @@ async function urbanRound(st, now, period, io) {
   const out = {};
   for (const c of URBAN_KEYS) {
     const old = u.c[c] || {}, ci = Object.assign({}, old);
-    if (old.okAt && now - old.okAt < period - 30000) { out[c] = 'skip'; continue; }
+    const per = io.periodOf ? io.periodOf(c) : period;   // 台北、桃園各自依時段表
+    if (old.okAt && now - old.okAt < per - Math.min(30000, per / 3)) { out[c] = 'skip'; continue; }
     try {
       const sec = await urbanSections(io.kv, c, now, ci, call, io.cnt);
       if (!sec) throw new Error('sections');
