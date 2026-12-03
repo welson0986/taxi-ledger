@@ -1092,6 +1092,15 @@ function geoHtml(g, now) {
 
 // TDX 每小時新增事件（Worker 12/3 起記錄；規劃各時段多久抓一次用）。自己常跑的（台北、新北、桃園、宜蘭、國道、省道）排前面
 const EV_FOCUS = ['City/Taipei', 'City/NewTaipei', 'City/Taoyuan', 'City/Keelung', 'City/YilanCounty', 'Freeway', 'Highway'];
+// 台中市區車速：累積「平常速度」的進度（第二版準備，App 看不到）
+function ubHtml(snap) {
+  const u = snap.ub && snap.ub.txg;
+  if (!u) return '';
+  const m = u.sum || {};
+  const days = m.since ? Math.max(0, (Date.now() - m.since) / 86400000) : 0;
+  return '<h2>台中市區車速：累積平常速度中</h2><p class="muted">第二版「台中市區」的準備，只收資料、App 看不到。每 10 分鐘抓一次台中全部路段，依「平日／假日 × 每小時」記每段平常多快；約兩週後才夠準。</p>' +
+    '<table><tr><th>開始</th><th>已累積</th><th>路段數</th><th>目前這個時段每段平均樣本</th><th>樣本 ≥ 10 的路段</th><th>最後成功</th><th>狀態</th></tr><tr><td>' + (m.since ? twDay(m.since) + ' ' + twHm(m.since) : '—') + '</td><td>' + (m.rounds || 0) + ' 輪（約 ' + days.toFixed(1) + ' 天）</td><td>' + (m.secs || 0) + '</td><td>' + (m.cur != null ? m.cur : 0) + '</td><td>' + (m.ok10 || 0) + '</td><td>' + (u.okAt ? twHm(u.okAt) : '—') + '</td><td>' + (u.err ? '<span class="bad">失敗 ' + esc(u.err) + '（連續 ' + (u.fails || 0) + '）</span>' : '<span class="ok">正常</span>') + '</td></tr></table>';
+}
 function evHtml(snap) {
   const e = snap.evh;
   if (!e || !e.d) return '';
@@ -1136,7 +1145,7 @@ function page(snap, now, geo) {
   if (!snap.tdxOn) h += '<tr><td colspan="6" class="bad">' + (snap.mode && snap.mode !== 'nokey' ? 'TDX 目前沒抓：' + (MODE_NAMES[snap.mode] || '') : 'Worker 沒有設定 TDX 金鑰，只抓警廣') + '</td></tr>';
   h += '</table>';
   h += hxHtml(snap.hx, now) + fwHtml(snap.fw, now);
-  if (snap.v === 2) h += cityHtml(snap) + tdxHtml(snap) + rawHtml(snap) + evHtml(snap);
+  if (snap.v === 2) h += cityHtml(snap) + tdxHtml(snap) + rawHtml(snap) + evHtml(snap) + ubHtml(snap);
 
   h += '<h2>每天</h2><table><tr><th>日期</th><th>會推幾批</th><th>候選件數</th><th>最密集 10 分鐘</th><th>重複件（警廣＋TDX 同一件）</th><th>推了之後被排除（1 小時內）</th><th>來源失敗次數</th><th>排程／App 備援 跑幾輪</th></tr>';
   keys.forEach(k => {
@@ -1196,7 +1205,7 @@ export async function onRequest(context) {
     const src = {};
     for (const k in snap.src) { const s = snap.src[k]; src[k] = { ok: s.ok, at: s.at, okAt: s.okAt, err: s.err, fails: s.fails, p: s.p || null, n: s.items ? s.items.length : 0 }; }
     const tdx = snap.tdx ? { mon: snap.tdx.mon, points: +tdxPoints(snap.tdx).toFixed(2), today: +tdxPoints(snap.tdx.day).toFixed(2), calls: snap.tdx.calls, bytes: snap.tdx.bytes, est: snap.tdx.est || 0, day: snap.tdx.day || null, ep: snap.tdx.ep, prev: snap.tdx.prev || null, raw: snap.raw || null } : null;
-    return new Response(JSON.stringify({ v: snap.v, at: snap.at, last: snap.last || null, runs: snap.runs, writes: snap.w, tdxOn: snap.tdxOn, mode: snap.mode || null, budget: snap.budget || null, tdx, src, hx: snap.hx || null, fw: snap.fw ? { ok: snap.fw.ok, at: snap.fw.at, okAt: snap.fw.okAt, err: snap.fw.err, n: snap.fw.n, unk: snap.fw.unk, slow: ((snap.fw.d && snap.fw.d.items) || []).length } : null, days: (snap.sim && snap.sim.days) || {}, evh: snap.evh ? { since: snap.evh.since, d: snap.evh.d } : null, geo }), { status: 200, headers: Object.assign({ 'Content-Type': 'application/json; charset=utf-8' }, HEAD) });
+    return new Response(JSON.stringify({ v: snap.v, at: snap.at, last: snap.last || null, runs: snap.runs, writes: snap.w, tdxOn: snap.tdxOn, mode: snap.mode || null, budget: snap.budget || null, tdx, src, hx: snap.hx || null, fw: snap.fw ? { ok: snap.fw.ok, at: snap.fw.at, okAt: snap.fw.okAt, err: snap.fw.err, n: snap.fw.n, unk: snap.fw.unk, slow: ((snap.fw.d && snap.fw.d.items) || []).length } : null, days: (snap.sim && snap.sim.days) || {}, evh: snap.evh ? { since: snap.evh.since, d: snap.evh.d } : null, ub: snap.ub || null, geo }), { status: 200, headers: Object.assign({ 'Content-Type': 'application/json; charset=utf-8' }, HEAD) });
   }
   return new Response(page(snap, now, geo), { status: 200, headers: Object.assign({ 'Content-Type': 'text/html; charset=utf-8' }, HEAD) });
 }
