@@ -3542,6 +3542,52 @@ var footerFine=document.querySelector('.footer-fine');if(footerFine)footerFine.t
     document.querySelectorAll('#calendar .day-panels .tab-panel').forEach(p=>{let n=q(p,'.panel-intro span');if(n)n.textContent='共 '+p.querySelectorAll('.event-stack > .event-card').length+' 筆活動資訊';});document.querySelectorAll('#areas .region-panels .tab-panel').forEach(p=>{q(p,'.event-stack')?.replaceChildren();p.removeAttribute('data-rendered');});
   }
   applyDec02Update();
+  function applyDec04Update(){
+    const q=(e,s)=>e&&e.querySelector(s), by=id=>document.getElementById(id), text=(e,s,v)=>{const n=q(e,s);if(n)n.textContent=v;};
+    const panel=d=>{const b=q(document,'#calendar .tab-day[data-date="'+d+'"]');return b&&by(b.getAttribute('aria-controls'));};
+    const find=(d,n)=>Array.from(panel(d)?.querySelectorAll('.event-stack > .event-card')||[]).find(c=>q(c,'.event-name,.event-preview-title')?.textContent.includes(n));
+    const link=(f,u,label='活動來源 ↗',cls='source-link')=>{if(!f||!u||Array.from(f.querySelectorAll('a')).some(a=>a.getAttribute('href')===u))return;const a=document.createElement('a');a.className=cls;a.href=u;a.target='_blank';a.rel='noopener noreferrer';a.textContent=label;f.append(a);};
+    const grade=(c,g)=>{if(!c)return;c.dataset.grade=g;c.classList.remove('event-a','event-b','event-c','event-官方公告');c.classList.add('event-'+g.toLowerCase());const b=q(c,'.badge');if(b){b.className='badge badge-'+g.toLowerCase();b.textContent=g==='A'?'A 官方／主辦來源':'B 時段／細節待核';}};
+    const amend=(c,time,note,urls,g)=>{if(!c)return;if(time)text(c,'.time-text',time);if(note)text(c,'.event-note',note);if(g)grade(c,g);urls.forEach(u=>link(q(c,'.event-footer'),u));};
+    const add=(r,i)=>{let stack=q(panel(r.date),'.event-stack');if(!stack||find(r.date,r.name))return null;let c=document.createElement('article');c.id='ev-1204-'+(i+1);c.className='event-card';c.dataset.source='20261204';if(r.venue&&Object.prototype.hasOwnProperty.call(VENUE_COORDS,r.venue))c.dataset.venue=r.venue;c.innerHTML='<div class="event-top"><span class="time-text"></span><span class="badge"></span></div><div class="event-name"></div><div class="event-place"><span class="place-dot" aria-hidden="true"></span></div><p class="event-note"></p><div class="event-footer"></div>';grade(c,r.grade);text(c,'.time-text',r.time);text(c,'.event-name',r.name);q(c,'.event-place').append(document.createTextNode(r.place));text(c,'.event-note',r.note);r.urls.forEach(u=>link(q(c,'.event-footer'),u));if(r.addr&&!/未查到/.test(r.addr))link(q(c,'.event-footer'),'https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(r.addr)+'&travelmode=driving','📍 導航','nav-link');stack.append(c);let reg=by('region-panel-'+r.region);if(reg)reg.dataset.eventRefs=((reg.dataset.eventRefs||'')+' '+c.id).trim();return c;};
+    const road=(id,title,time,body,urls,until,status)=>{let c=by(id);if(!c){c=document.createElement('article');c.id=id;c.className='traffic-card';c.innerHTML='<div class="traffic-head"><span class="traffic-icon">!</span><h3></h3></div><p class="traffic-status"></p><p class="traffic-time"></p><p class="traffic-body"></p><div class="event-footer"></div>';q(document,'#traffic .traffic-list').prepend(c);}c.dataset.visibleUntil=until;text(c,'h3',title);text(c,'.traffic-status',status);text(c,'.traffic-time',time);text(c,'.traffic-body',body);urls.forEach(u=>link(q(c,'.event-footer'),u,'公告來源 ↗'));return c;};
+    const urgent=(id,title,desc,until)=>{const list=q(document,'#urgent-traffic .urgent-links');if(!list)return;let a=q(list,'a[href="#'+id+'"]');if(!a){a=document.createElement('a');a.className='urgent-link';a.href='#'+id;a.innerHTML='<strong></strong><small></small>';list.prepend(a);}a.dataset.visibleUntil=until;text(a,'strong',title);text(a,'small',desc);};
+    const sourceDate='2026/12/04';
+    const mz='https://www.taisounds.com/news/content/90/313420', mzo='https://www.traffic.ntpc.gov.tw/home.jsp?id=54fa46e9e522dde4&act=be4f48068b2b0031&dataserno=bd4414e121475d3a582953afa3320d13';
+    const ts='https://n.yam.com/Article/20261204165929', ze='https://www.ctrun.com.tw/Activity?EventMain_ID=342', zp='https://www.gov.taipei/News_Content.aspx?n=F0DDAF49B89E9413&sms=72544237BBE4C5F6&s=7FC1F384A11B3526';
+    const mr='https://www.ctrun.com.tw/Activity?EventMain_ID=352', mo='https://newtaipei.travel/zh-tw/news/detail/4125', market='https://newtaipei.travel/zh-tw/news/detail/4132', christmas='https://newtaipei.travel/zh-tw/calendar/detail/4068', media='https://www.businessweekly.com.tw/style/blog/3023570', reading='https://www.gov.taipei/News_Content.aspx?n=F0DDAF49B89E9413&sms=72544237BBE4C5F6&s=C3807F22328236A4';
+    const subway='https://www.dorts.gov.taipei/News_Content.aspx?n=E14C2501B49FA671&sms=78D644F2755ACCAA&s=0BD8ADF45A574DD9';
+    const appendNote=(c,n)=>{let a=q(c,'.event-note');if(a)a.append(' '+n);};
+    for(const d of ['04','05','06']){
+      let c=find('2026-12-'+d,'白沙屯媽祖');if(c){appendNote(c,'12/4最新報導確認三日活動照預定登場；駐駕、團拜不等於交通解除，依現場員警指揮。');[mz,mzo].forEach(u=>link(q(c,'.event-footer'),u,'最新交通資訊 ↗'));}
+      c=find('2026-12-'+d,'德國耶誕市集');if(c){amend(c,d==='06'?'11:00～21:00（最終日）':'11:00～22:00（市集）','12/1觀旅局公布超過40個攤位，非人數；與耶誕城共享人流，不加總。12/4、5至22:00，12/6至21:00。板橋周邊常態交管照舊。',[market,media],'A');}
+      c=find('2026-12-'+d,'新北歡樂耶誕城燈區');if(c){amend(c,'17:30～23:00（燈區；分散離場）','主燈秀每整點、半點一次；12/4 18:30全新3D光雕首映暨直播（媒體），22:00最後有聲版，其後靜音（媒體）。與德國市集同區，請勿重複估人潮；依官方當日節目調整。',[christmas,media],'A');if(d==='04')text(c,'.event-name','新北歡樂耶誕城｜全新3D光雕秀登場');}
+    }
+    let c=find('2026-12-05','劉若英演唱會');if(c){appendNote(c,'17:00入場、18:30開演；場館預計21:30結束，並非實際散場，依現場延長情況調整。');link(q(c,'.event-footer'),'https://www.linego.me/news/6989','演出交通參考 ↗');}
+    c=find('2026-12-06','新北耶誕馬拉松接力賽');if(c){amend(c,'04:00～10:00（主辦流程；05:30起跑）','04:00開場與寄物，05:30鳴槍，09:30賽道關閉，10:00主辦流程結束；觀旅網總時段05:30～11:00，交通管制最晚至11:00。報名限額1,998人，非實到。分批離場，請在管制區外合法接送。',[mr,mo],'A');}
+    for(const d of ['05','06']){c=find('2026-12-'+d,'臺灣閱讀節');if(c){appendNote(c,'主活動10:00～17:00；北市圖城市書森行動書車10:00～18:00（市府新聞），分散離場；地點為中正紀念堂園區，不是華山。');link(q(c,'.event-footer'),reading,'市府公告 ↗');}}
+    const tamsuiBody='12/6 08:00～22:00：中正路（中山路口至文化路口）、文化路（新生街口至中正路馬偕銅像前），除當地居民及洽公車輛外禁入。10處路口設崗：中山路／中正路、中山路／129巷、中正路／8巷、中正路／文化路、文化路／新生街、中正路／原德路、中正東路／學府路、水源街一段／學府路、英專路／清水街、水源街一段／英專路。其餘依現場疏導，可視情況利用淡金路、淡江大橋；切勿駛入老街禁入區。';
+    c=find('2026-12-06','淡水福佑宮');if(c){appendNote(c,'12/4媒體轉載淡水警分局最新措施：'+tamsuiBody+' 20多間友宮為參與單位數，非實到人數；22:00是交管終點而非回宮時間。');let n=q(c,'.event-note');if(n)n.textContent=n.textContent.replace(/警方封路與時段未查到[。；]?|警方交管未公布[。；]?|警方交管未查到[。；]?|警方封路與時段未公布[。；]?/g,'');link(q(c,'.event-footer'),ts,'12/4 交通管制 ↗');}
+    road('t-1206-tamsui','12/6 淡水福佑宮遶境｜老街禁入管制','12/6 08:00～22:00（交管；回宮時間未知）',tamsuiBody,[ts],'2026-12-06T22:00','B 12/4 媒體轉載警方措施');urgent('t-1206-tamsui','12/6 淡水老街遶境禁入','08:00～22:00 中正路、文化路指定路段；10處路口機動疏導','2026-12-06T22:00');
+    let m=by('t-1130-marathon');if(m){let n=q(m,'.traffic-body');if(n)n.append(' 主辦流程04:00開場、05:30起跑、09:30賽道關閉、10:00活動結束；11:00為最晚管制窗口，不是起跑或集中散場。');link(q(m,'.event-footer'),mr,'主辦賽事流程 ↗');}
+    let mzcard=by('t-1130-baishatun');if(mzcard){let n=q(mzcard,'.traffic-body');if(n)n.append(' 12/4報導確認活動今起登場，原定管制維持。');[mz,mzo].forEach(u=>link(q(mzcard,'.event-footer'),u,'最新交通資訊 ↗'));}
+    const rows=[
+      {date:'2026-12-05',name:'brb. “half/lives” Tour in Taipei',time:'19:30 開演・散場未公布',place:'三創生活園區 Clapper Studio（中正區）',addr:'臺北市中正區市民大道三段2號5樓 Clapper Studio',venue:'三創生活園區',region:5,grade:'A',urls:['https://tixcraft.com/activity/detail/26_brb','https://www.livenation.com.tw/event/brb-half-lives-tour-taipei-tickets-edp1687732'],note:'主辦確認12/5演出；實到及交管未公布。21:00～21:45為營運觀察窗，非正式散場。'},
+      {date:'2026-12-06',name:'2026 ZEPRO RUN 全國半程馬拉松｜台北場',time:'05:00～09:30（賽事流程；分批離場）',place:'大佳河濱公園蛋形廣場（中山區）',addr:'臺北市大佳河濱公園蛋形廣場',region:4,grade:'A',urls:[ze,zp],note:'05:00開場；21K 06:00、10K 06:10、4K 06:20起跑；09:30賽道關閉。去程接駁04:00～05:00由行天宮站2號出口往8號疏散門外；回程07:20～09:45由大佳河濱停車場往行天宮。06:00～09:30園內車道管制，小9公車改道。人數未公布，外圍合法接送。'},
+      {date:'2026-12-06',name:'淼淼製作《抗議》',time:'14:30～16:00（活動頁時段）',place:'國家人權博物館白色恐怖景美紀念園區禮堂（新店區）',addr:'新北市新店區復興路131號 國家人權博物館',region:3,grade:'B',urls:['https://wekengo.tw/event/upBz2Y/miao-miao-zhi-zuo-kang-yi','https://www.accupass.com/event/2608281607331138994876'],note:'活動頁列14:30～16:00，演出約60分鐘；實際散場及參加人數未確認。非集會遊行。'}
+    ];rows.forEach(add);
+    road('t-1204-zepro','12/6 大佳河濱 ZEPRO RUN｜園內交管','12/6 06:00～09:30','大佳河濱公園內車道管制，市民小巴9路改道，取消大佳河濱公園、9號水門、8號水門三站；回程接駁至09:45，外圍依現場疏導。非全區市區道路封閉。',[zp,ze],'2026-12-06T09:30','A 北市公運公告／主辦流程');urgent('t-1204-zepro','12/6 大佳河濱路跑交管','06:00～09:30 園內車道；小9改道','2026-12-06T09:30');
+    road('t-1204-luzhou','12/5～6 蘆洲集賢路北環段圍籬調整','12/5～12/6（每日施工鐘點未公布）','集賢路中山一路口至283號暫封往臺北方向一車道，非全線封閉。12/6微風運河史努比路跑往返臺北請預留通行時間，依現場指引。',[subway,'https://www.cf680b.com.tw/news-info.php?id=707'],'2026-12-07T00:00','A 捷運局11/30公告');urgent('t-1204-luzhou','12/5～6 蘆洲集賢路施工','往臺北方向一車道暫封；每日時間未公布','2026-12-07T00:00');
+    let sh=by('t-1130-xinyi-show');if(sh){text(sh,'h3','12/4 信義新仁愛路｜條件式雨備提醒');text(sh,'.traffic-time','12/4 21:30～22:30（僅遇雨順延才適用；尚未確認）');text(sh,'.traffic-body','原正式場為12/3。現場告示僅新仁愛路（基隆路至市府路）遇雨順延12/4同時段；未取得正式順延公告，不代表今晚必有展演或封路。市府路、公車雨備範圍未核，依即時官方及現場指揮。');text(sh,'.traffic-status','B 條件雨備／未確認啟動');}urgent('t-1130-xinyi-show','12/4 信義新仁愛路｜條件雨備','21:30～22:30；未確認啟動，非確定封路','2026-12-04T22:30');
+    let watch=q(document,'#top10 .fusion-watch');if(watch){let n=document.createElement('div');n.className='info-box';n.innerHTML='<strong>12/4～6 週末補充觀察</strong><p>12/4 18:30～22:00 板橋市民廣場光雕與德國市集；19:00新莊體育館職籃開賽。12/5 21:00～21:45 三創 brb.（推估觀察）。12/6 07:30～09:45 大佳河濱公園8、9號水門外圍；08:30～11:30蘆洲微風運河；淡水08:00～22:00老街禁入，僅在合法外圍接送。板橋接力賽04:00開場、05:30起跑，勿混淆；三場路跑分區觀察，不合計人數。以上非保證客量。</p>';watch.append(n);}
+    // Remove stale public-facing notes that conflict with current updates, retain historical event records.
+    const audit=by('audit-notes');if(audit){for(const n of audit.querySelectorAll('.info-box')){if(/12\/2 資訊更新｜待核事項/.test(n.textContent))n.remove();}let n=document.createElement('div');n.className='info-box';n.innerHTML='<strong>12/4 資訊更新｜待核事項</strong><p>白沙屯及淡水遶境交管已補強；淡水警方原始網址、公車細表仍待核。板橋馬拉松04:00開場、05:30起跑已確認；縣民大道新府至新站段封閉起始原文仍有24:00矛盾。無人機雨備未確認啟動；地方特考試場、Camp de Amigo 12/5結束、三重鎮重宮路關、部分活動散場仍待核。未查得新增取消／延期，不代表所有活動皆已重新驗證。</p>';audit.append(n);}
+    text(document,'.hero-desc','雙北活動、散場人潮與重要交通提醒，協助掌握每日營運時段。');let stamp=q(document,'.update-stamp time');if(stamp){stamp.textContent='最後更新 12/4 10:30';stamp.dateTime='2026-12-04T10:30:00+08:00';}text(document,'.footer-fine','資訊更新：2026/12/04 10:30（臺灣時間）｜實際以主辦及官方公告為準。© 2026 跑車人生記帳本 · VIP 專屬');
+    text(document,'#traffic .section-intro','12/4～12/6 交通提醒：道路施工、停車管制與活動疏導分開；請依即時公告及現場指揮。');
+    document.querySelectorAll('#calendar .day-panels .tab-panel').forEach(p=>{let n=q(p,'.panel-intro span');if(n)n.textContent='共 '+p.querySelectorAll('.event-stack > .event-card').length+' 筆活動資訊';});document.querySelectorAll('#areas .region-panels .tab-panel').forEach(p=>{q(p,'.event-stack')?.replaceChildren();p.removeAttribute('data-rendered');});
+  }
+  applyDec04Update();
+
 
 
 
@@ -3835,7 +3881,7 @@ var footerFine=document.querySelector('.footer-fine');if(footerFine)footerFine.t
       var anyVisible=Array.prototype.some.call(urgent.querySelectorAll('.urgent-link'),function(a){return !a.hidden});
       urgent.hidden=!anyVisible;
       var title=document.getElementById('urgent-traffic-title');
-      if(title) title.textContent=now.date>='2026-11-22' ? '12/2～12/6 重要交通提醒' : (now.date>='2026-11-16' ? '跨日封街｜八德路至 11/16 02:00' : (now.date>='2026-11-15' ? '11/15（日）仍有效的跨日交管' : '11/14（六）重要交通管制'));
+      if(title) title.textContent=now.date>='2026-11-22' ? '12/4～12/6 重要交通提醒' : (now.date>='2026-11-16' ? '跨日封街｜八德路至 11/16 02:00' : (now.date>='2026-11-15' ? '11/15（日）仍有效的跨日交管' : '11/14（六）重要交通管制'));
     }
   }
   function layoutVisibleDateTabs() {
