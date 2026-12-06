@@ -361,7 +361,7 @@ main{padding:0 17px}
 <div class="brand-minibar">跑車人生 <span>VIP 會員專享・人潮情報</span></div><nav aria-label="主要段落" class="sticky-jump"><a href="#top10">推薦時段</a><a href="#calendar">每日活動</a><a href="#areas">依區域看</a><a href="#traffic">交通管制</a></nav>
 <main><section aria-labelledby="urgent-traffic-title" class="urgent-traffic section" id="urgent-traffic">
 <div class="eyebrow">即時道路提醒 / TODAY</div>
-<h2 id="urgent-traffic-title">11/14（六）重要交通管制</h2>
+<h2 id="urgent-traffic-title">重要交通提醒｜今日</h2>
 <p class="section-intro">已補查警方公告；點選可跳至「交通管制」完整範圍。活動路線不代表全線封閉，實際依現場指揮。</p>
 <div class="urgent-links">
 <a class="urgent-link" data-visible-until="2026-11-15T00:00" href="#traffic-228-1114"><strong>二二八公園／洋流祭</strong><small>11/14 08:00～22:00・13:00 起視人潮擴大</small></a>
@@ -3636,6 +3636,73 @@ var footerFine=document.querySelector('.footer-fine');if(footerFine)footerFine.t
   }
   applyDec05Update();
 
+  function applyDec06Update(){
+    const q=(e,s)=>e&&e.querySelector(s), by=id=>document.getElementById(id), tx=(e,s,v)=>{const n=q(e,s);if(n)n.textContent=v;};
+    const panel=d=>by('day-panel-12'+String(d).padStart(2,'0'));
+    const find=(d,n)=>Array.from(panel(d)?.querySelectorAll('.event-stack > .event-card')||[]).find(c=>q(c,'.event-name,.event-preview-title')?.textContent.toLowerCase().includes(n.toLowerCase()));
+    const link=(f,u,label='活動來源 ↗',cls='source-link')=>{if(!f||!u||Array.from(f.querySelectorAll('a')).some(a=>a.getAttribute('href')===u))return;let a=document.createElement('a');a.className=cls;a.href=u;a.target='_blank';a.rel='noopener noreferrer';a.textContent=label;f.append(a);};
+    const add=(r,i)=>{let stack=q(panel(r.day),'.event-stack');if(!stack||find(r.day,r.name))return;let c=document.createElement('article');c.id='ev-1206-new-'+i;c.className='event-card event-'+r.grade.toLowerCase();c.dataset.grade=r.grade;c.dataset.source='20261206';if(r.venue&&Object.prototype.hasOwnProperty.call(VENUE_COORDS,r.venue))c.dataset.venue=r.venue;c.innerHTML='<div class="event-top"><span class="time-text"></span><span class="badge badge-'+r.grade.toLowerCase()+'"></span></div><div class="event-name"></div><div class="event-place"><span class="place-dot" aria-hidden="true"></span></div><p class="event-note"></p><div class="event-footer"></div>';tx(c,'.time-text',r.time);tx(c,'.badge',r.grade==='A'?'A 官方／主辦來源':'B 細節待核');tx(c,'.event-name',r.name);q(c,'.event-place').append(document.createTextNode(r.place));tx(c,'.event-note',r.note);r.urls.forEach(u=>link(q(c,'.event-footer'),u));if(r.addr)link(q(c,'.event-footer'),'https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(r.addr)+'&travelmode=driving','📍 導航','nav-link');stack.append(c);let reg=by('region-panel-'+r.region);if(reg)reg.dataset.eventRefs=((reg.dataset.eventRefs||'')+' '+c.id).trim();};
+    const rows=[{"day": 11, "name": "台灣角川偶像盛典感謝祭", "time": "11:00～19:30", "place": "松山文創園區南向製菸工廠1樓（信義區）", "venue": "松山文創園區", "addr": "光復南路133號", "urls": ["https://www.songshanculturalpark.org/exhibition/activity/1cfc3b34-109a-476c-923f-b76842bd62fa", "https://www.kadokawa.com.tw/zh-hant/blog/posts/20261127"], "note": "動漫快閃；光復南路133號；人數未公布；專屬交管未查到；A。", "grade": "A", "region": 0}, {"day": 12, "name": "台灣角川偶像盛典感謝祭", "time": "11:00～19:30", "place": "松山文創園區南向製菸工廠1樓（信義區）", "venue": "松山文創園區", "addr": "光復南路133號", "urls": ["https://www.songshanculturalpark.org/exhibition/activity/1cfc3b34-109a-476c-923f-b76842bd62fa", "https://www.kadokawa.com.tw/zh-hant/blog/posts/20261127"], "note": "動漫快閃；光復南路133號；人數未公布；專屬交管未查到；A。", "grade": "A", "region": 0}, {"day": 13, "name": "台灣角川偶像盛典感謝祭", "time": "11:00～19:30", "place": "松山文創園區南向製菸工廠1樓（信義區）", "venue": "松山文創園區", "addr": "光復南路133號", "urls": ["https://www.songshanculturalpark.org/exhibition/activity/1cfc3b34-109a-476c-923f-b76842bd62fa", "https://www.kadokawa.com.tw/zh-hant/blog/posts/20261127"], "note": "動漫快閃；光復南路133號；人數未公布；專屬交管未查到；A。", "grade": "A", "region": 0}, {"day": 11, "name": "台北蚤之市12月場", "time": "時間未公布", "place": "松山文創園區（信義區）", "venue": "松山文創園區", "addr": "光復南路133號；倉庫範圍待核", "urls": ["https://www.goodlifebookstore.com.tw/20260814-taipei-flea-market-songshan-cultural-park/", "https://asiapopups.com/taipei/events/taipei-flea-dec/"], "note": "古物市集；光復南路133號；倉庫範圍待核；人數未公布；專屬交管未查到；B（日期一致；屆次及倉庫不同，暫不定時）。", "grade": "B", "region": 0}, {"day": 12, "name": "台北蚤之市12月場", "time": "時間未公布", "place": "松山文創園區（信義區）", "venue": "松山文創園區", "addr": "光復南路133號；倉庫範圍待核", "urls": ["https://www.goodlifebookstore.com.tw/20260814-taipei-flea-market-songshan-cultural-park/", "https://asiapopups.com/taipei/events/taipei-flea-dec/"], "note": "古物市集；光復南路133號；倉庫範圍待核；人數未公布；專屬交管未查到；B（日期一致；屆次及倉庫不同，暫不定時）。", "grade": "B", "region": 0}, {"day": 13, "name": "台北蚤之市12月場", "time": "時間未公布", "place": "松山文創園區（信義區）", "venue": "松山文創園區", "addr": "光復南路133號；倉庫範圍待核", "urls": ["https://www.goodlifebookstore.com.tw/20260814-taipei-flea-market-songshan-cultural-park/", "https://asiapopups.com/taipei/events/taipei-flea-dec/"], "note": "古物市集；光復南路133號；倉庫範圍待核；人數未公布；專屬交管未查到；B（日期一致；屆次及倉庫不同，暫不定時）。", "grade": "B", "region": 0}, {"day": 11, "name": "Top Barry MY STORE TOUR in Taipei（加場）", "time": "19:30・散場未公布", "place": "Legacy TERA（南港區）", "venue": "Legacy TERA", "addr": "市民大道八段99號", "urls": ["https://www.legacy.com.tw/article/page/great/3311", "https://tickets.udnfunlife.com/application/UTK02/UTK0201_.aspx?PRODUCT_ID=P1ED0YVI"], "note": "演唱會；市民大道八段99號；人數未公布；專屬交管未查到；A。", "grade": "A", "region": 1}, {"day": 12, "name": "Top Barry MY STORE TOUR in Taipei（原場）", "time": "19:00・散場未公布", "place": "Legacy TERA（南港區）", "venue": "Legacy TERA", "addr": "市民大道八段99號", "urls": ["https://tickets.udnfunlife.com/application/UTK02/UTK0201_.aspx?PRODUCT_ID=P1ED0YVI"], "note": "演唱會；市民大道八段99號；人數未公布；專屬交管未查到；A。", "grade": "A", "region": 1}, {"day": 11, "name": "Car, the garden Live in Taipei 2026", "time": "19:30・散場未公布", "place": "SUB LIVE（南港區）", "venue": "北流", "addr": "市民大道八段99號", "urls": ["https://sublive.tw/20261211-car-the-garden", "https://jmgroup.kktix.cc/events/550f388f?locale=zh-TW"], "note": "演唱會；市民大道八段99號；人數未公布；專屬交管未查到；A。", "grade": "A", "region": 1}, {"day": 11, "name": "空中英語教室與天韻聖誕音樂會", "time": "19:30・散場未公布", "place": "TICC大會堂（信義區）", "venue": "TICC", "addr": "信義路五段1號", "urls": ["https://christmas.studioclassroom.com/"], "note": "音樂會；信義路五段1號；人數未公布；專屬交管未查到；A。", "grade": "A", "region": 0}, {"day": 12, "name": "空中英語教室與天韻聖誕音樂會", "time": "14:00・散場未公布", "place": "TICC大會堂（信義區）", "venue": "TICC", "addr": "信義路五段1號", "urls": ["https://christmas.studioclassroom.com/"], "note": "音樂會；信義路五段1號；人數未公布；專屬交管未查到；A。", "grade": "A", "region": 0}, {"day": 11, "name": "《當時光起舞》臺北市中山堂90週年紀念演出", "time": "19:30・散場未公布", "place": "中山堂中正廳（中正區）", "venue": "", "addr": "延平南路98號", "urls": ["https://www.zsh.gov.taipei/News_Content.aspx?n=33F627ACAF5A8F29&s=DE557C383611AC8F&sms=DFCD1695156A3B2B", "https://www.opentix.life/event/2084474010942377985", "https://par.npac-ntch.org/tw/article/doc/HL9D0CMEZP"], "note": "戲劇；延平南路98號；人數未公布；專屬交管未查到；A。", "grade": "A", "region": 5}, {"day": 12, "name": "《當時光起舞》臺北市中山堂90週年紀念演出", "time": "14:30・散場未公布", "place": "中山堂中正廳（中正區）", "venue": "", "addr": "延平南路98號", "urls": ["https://www.zsh.gov.taipei/News_Content.aspx?n=33F627ACAF5A8F29&s=DE557C383611AC8F&sms=DFCD1695156A3B2B", "https://www.opentix.life/event/2084474010942377985", "https://par.npac-ntch.org/tw/article/doc/HL9D0CMEZP"], "note": "戲劇；延平南路98號；人數未公布；專屬交管未查到；A。", "grade": "A", "region": 5}, {"day": 13, "name": "《當時光起舞》臺北市中山堂90週年紀念演出", "time": "14:30・散場未公布", "place": "中山堂中正廳（中正區）", "venue": "", "addr": "延平南路98號", "urls": ["https://www.zsh.gov.taipei/News_Content.aspx?n=33F627ACAF5A8F29&s=DE557C383611AC8F&sms=DFCD1695156A3B2B", "https://www.opentix.life/event/2084474010942377985", "https://par.npac-ntch.org/tw/article/doc/HL9D0CMEZP"], "note": "戲劇；延平南路98號；人數未公布；專屬交管未查到；A。", "grade": "A", "region": 5}, {"day": 12, "name": "山邊媽祖大台北懷古感恩贊境之旅", "time": "08:00集結・散場未公布", "place": "大同區、八里區、淡水區", "venue": "", "addr": "大龍峒保安宮 哈密街61號", "urls": ["https://shanbianma.tw/news/detail/94", "https://n.yam.com/Article/20261202508032"], "note": "宗教走讀／移動贊境；大龍峒保安宮（哈密街61號）→大稻埕碼頭→八里→淡水老街→漁人碼頭；人數未公布；預定走讀路線，非封路；專案管制未查到；A（日期）；B（行程時刻）。 預定11:30搭船往八里、13:45往淡水、17:00漁人碼頭，非交管時刻。", "grade": "B", "region": 3}, {"day": 12, "name": "臺北耶誕愛無限－耶誕音樂會", "time": "16:00～19:00（活動結束）", "place": "大安森林公園露天音樂臺（大安區）", "venue": "", "addr": "大安森林公園露天音樂臺", "urls": ["https://www.gov.taipei/News_Content.aspx?n=F0DDAF49B89E9413&s=46B5AAC3FDA23BBB&sms=72544237BBE4C5F6", "https://jstmarket.tw/news/christmas-events-2026"], "note": "戶外音樂會；大安森林公園露天音樂臺；人數未公布；專屬交管未查到；A（日期及地點）；B（鐘點）。", "grade": "B", "region": 2}, {"day": 12, "name": "國際耶誕文化嘉年華（耶誕市集街）", "time": "11:00～19:00", "place": "大安森林公園（大安區）", "venue": "", "addr": "公園4至9號出入口之間（市集資料）", "urls": ["https://www.travel.taipei/zh-tw/event-calendar/details/66401", "https://travel.taipei/zh-tw/news/details/68460", "https://jstmarket.tw/markets/taipei-christmas-love-market-daan-park-20261213"], "note": "市集／節慶；公園4至9號出入口之間（市集資料）；未查到；逾100攤非人數；踩街報佳音另有活動；道路管制未查到；A（日期及地點）；B（每日鐘點）。", "grade": "B", "region": 2}, {"day": 13, "name": "國際耶誕文化嘉年華（耶誕市集街）", "time": "11:00～19:00", "place": "大安森林公園（大安區）", "venue": "", "addr": "公園4至9號出入口之間（市集資料）", "urls": ["https://www.travel.taipei/zh-tw/event-calendar/details/66401", "https://travel.taipei/zh-tw/news/details/68460", "https://jstmarket.tw/markets/taipei-christmas-love-market-daan-park-20261213"], "note": "市集／節慶；公園4至9號出入口之間（市集資料）；未查到；逾100攤非人數；踩街報佳音另有活動；道路管制未查到；A（日期及地點）；B（每日鐘點）。", "grade": "B", "region": 2}, {"day": 12, "name": "草山FUN風音樂節", "time": "14:00～17:00", "place": "光在草山（士林區）", "venue": "", "addr": "國泰街7號", "urls": ["https://www.accupass.com/event/2611160704228539089090"], "note": "戶外音樂祭；國泰街7號；未查到；VIP限100名，免費區不計入；專屬交管未查到；A。", "grade": "A", "region": 4}, {"day": 12, "name": "狂美親子音樂劇場《聖誕危機》", "time": "14:30（次要來源，場次待核）・散場未公布", "place": "臺北市政大樓親子劇場（信義區）", "venue": "", "addr": "市府路1號2樓", "urls": ["https://www.opentix.life/event/2088199390794928129", "https://n.yam.com/Article/20261127719525"], "note": "親子音樂劇；市府路1號2樓；人數未公布；專屬交管未查到；B（場館官方售票；鐘點待核）。", "grade": "B", "region": 0}, {"day": 13, "name": "狂美親子音樂劇場《聖誕危機》", "time": "14:30（次要來源，場次待核）・散場未公布", "place": "臺北市政大樓親子劇場（信義區）", "venue": "", "addr": "市府路1號2樓", "urls": ["https://www.opentix.life/event/2088199390794928129", "https://n.yam.com/Article/20261127719525"], "note": "親子音樂劇；市府路1號2樓；人數未公布；專屬交管未查到；B（場館官方售票；鐘點待核）。", "grade": "B", "region": 0}, {"day": 13, "name": "正念超慢跑", "time": "05:30（場地申借活動時段）・10:30（活動時段，非保證散場）", "place": "新北大都會公園成蘆橋下（五股／蘆洲一帶）", "venue": "新北大都會公園", "addr": "五股濕地教室前廣場至龍米路二段2-2號間自行車道及沿線廣場", "urls": ["https://www.hrcm.ntpc.gov.tw/Service/EventCalendar/Detail/%E8%B6%85%E6%85%A2%E8%B7%91"], "note": "路跑；五股濕地教室前廣場至龍米路二段2-2號間自行車道及沿線廣場；人數未公布；申借自行車道與廣場，非一般道路封路；布置12/12 12:00起，12/13 16:00前復原；A。", "grade": "A", "region": 3}, {"day": 13, "name": "honeydip 2026 Before Sunrise 台北公演", "time": "19:00・散場未公布", "place": "SUB LIVE（南港區）", "venue": "北流", "addr": "市民大道八段99號", "urls": ["https://www.indievox.com/activity/detail/26_iv0420125", "https://sublive.tw/default-1"], "note": "演唱會；市民大道八段99號；人數未公布；專屬交管未查到；A。", "grade": "A", "region": 1}, {"day": 13, "name": "KIIRAS 1st TAIPEI FAN MEETING 2026", "time": "19:00・散場未公布", "place": "NUZONE（大安區）", "venue": "", "addr": "市民大道三段198號2樓", "urls": ["https://quantumcallstudio.kktix.cc/events/0cd631f8"], "note": "粉絲見面會；市民大道三段198號2樓；人數未公布；專屬交管未查到；A。", "grade": "A", "region": 2}, {"day": 13, "name": "新北富邦國際城市U18棒球邀請賽（首日）", "time": "時間未公布", "place": "新北市（首日球場待核）", "venue": "", "addr": "", "urls": ["https://www.tllb.org.tw/game/big", "https://goevent.tw/expos/sports-newtaipei-2026-12-13"], "note": "運動賽事；未查到；人數未公布；專屬交管未查到；A（賽期）；首日球場與時刻未核，不設定候客導航。", "grade": "A", "region": 3}, {"day": 7, "name": "2026年陳盈伶與朋友們的音樂會－藝海無涯且悠遊", "time": "19:30 開演・散場未公布", "place": "國家兩廳院演奏廳（中正區）", "venue": "國家兩廳院", "addr": "國家兩廳院演奏廳", "urls": ["https://www.opentix.life/event/2111009830742409217", "https://kinotw.com/show/otx-2111009830742409217"], "note": "正式售票及場次資料確認12/7 19:30、國家兩廳院演奏廳；確切散場未公布。", "grade": "A", "region": 5}, {"day": 8, "name": "韶光八秩──臺師大音樂系創系80週年音樂會", "time": "19:30 開演・散場未公布", "place": "國家音樂廳（中正區）", "venue": "國家兩廳院", "addr": "國家音樂廳", "urls": ["https://pr.ntnu.edu.tw/ntnunews/index.php?id=24974&mode=data", "https://www.opentix.life/event/2087079903211335680"], "note": "臺師大官網確認12/8 19:30，19:00導聆；確切散場未公布。", "grade": "A", "region": 5}, {"day": 7, "name": "《咒術迴戰》快閃店", "time": "每日營業時段待核", "place": "松山文創園區藝巷空間（信義區）", "venue": "松山文創園區", "addr": "松山文創園區藝巷空間", "urls": ["https://www.songshanculturalpark.org/exhibition/activity/aabda8a3-396d-4da6-aa04-30e3d25fdcb6"], "note": "展期10/28～12/13；分散離場。", "grade": "B", "region": 0}, {"day": 8, "name": "《咒術迴戰》快閃店", "time": "每日營業時段待核", "place": "松山文創園區藝巷空間（信義區）", "venue": "松山文創園區", "addr": "松山文創園區藝巷空間", "urls": ["https://www.songshanculturalpark.org/exhibition/activity/aabda8a3-396d-4da6-aa04-30e3d25fdcb6"], "note": "展期10/28～12/13；分散離場。", "grade": "B", "region": 0}, {"day": 9, "name": "《咒術迴戰》快閃店", "time": "每日營業時段待核", "place": "松山文創園區藝巷空間（信義區）", "venue": "松山文創園區", "addr": "松山文創園區藝巷空間", "urls": ["https://www.songshanculturalpark.org/exhibition/activity/aabda8a3-396d-4da6-aa04-30e3d25fdcb6"], "note": "展期10/28～12/13；分散離場。", "grade": "B", "region": 0}, {"day": 10, "name": "《咒術迴戰》快閃店", "time": "每日營業時段待核", "place": "松山文創園區藝巷空間（信義區）", "venue": "松山文創園區", "addr": "松山文創園區藝巷空間", "urls": ["https://www.songshanculturalpark.org/exhibition/activity/aabda8a3-396d-4da6-aa04-30e3d25fdcb6"], "note": "展期10/28～12/13；分散離場。", "grade": "B", "region": 0}, {"day": 11, "name": "《咒術迴戰》快閃店", "time": "每日營業時段待核", "place": "松山文創園區藝巷空間（信義區）", "venue": "松山文創園區", "addr": "松山文創園區藝巷空間", "urls": ["https://www.songshanculturalpark.org/exhibition/activity/aabda8a3-396d-4da6-aa04-30e3d25fdcb6"], "note": "展期10/28～12/13；分散離場。", "grade": "B", "region": 0}, {"day": 12, "name": "《咒術迴戰》快閃店", "time": "每日營業時段待核", "place": "松山文創園區藝巷空間（信義區）", "venue": "松山文創園區", "addr": "松山文創園區藝巷空間", "urls": ["https://www.songshanculturalpark.org/exhibition/activity/aabda8a3-396d-4da6-aa04-30e3d25fdcb6"], "note": "展期10/28～12/13；分散離場。", "grade": "B", "region": 0}, {"day": 13, "name": "《咒術迴戰》快閃店", "time": "每日營業時段待核", "place": "松山文創園區藝巷空間（信義區）", "venue": "松山文創園區", "addr": "松山文創園區藝巷空間", "urls": ["https://www.songshanculturalpark.org/exhibition/activity/aabda8a3-396d-4da6-aa04-30e3d25fdcb6"], "note": "展期10/28～12/13；分散離場。", "grade": "B", "region": 0}, {"day": 10, "name": "GAMFORCE 2026 電競嘉年華", "time": "10:00～18:00（活動時段）", "place": "華山1914東2館（中正區）", "venue": "華山1914", "addr": "華山1914東2館", "urls": ["https://gamforce.kktix.cc/events/gamforce2026?locale=ja"], "note": "主辦展期及地點；實到人數未知。", "grade": "A", "region": 5}, {"day": 11, "name": "GAMFORCE 2026 電競嘉年華", "time": "10:00～18:00（活動時段）", "place": "華山1914東2館（中正區）", "venue": "華山1914", "addr": "華山1914東2館", "urls": ["https://gamforce.kktix.cc/events/gamforce2026?locale=ja"], "note": "主辦展期及地點；實到人數未知。", "grade": "A", "region": 5}, {"day": 12, "name": "GAMFORCE 2026 電競嘉年華", "time": "10:00～18:00（活動時段）", "place": "華山1914東2館（中正區）", "venue": "華山1914", "addr": "華山1914東2館", "urls": ["https://gamforce.kktix.cc/events/gamforce2026?locale=ja"], "note": "主辦展期及地點；實到人數未知。", "grade": "A", "region": 5}, {"day": 13, "name": "GAMFORCE 2026 電競嘉年華", "time": "10:00～18:00（活動時段）", "place": "華山1914東2館（中正區）", "venue": "華山1914", "addr": "華山1914東2館", "urls": ["https://gamforce.kktix.cc/events/gamforce2026?locale=ja"], "note": "主辦展期及地點；實到人數未知。", "grade": "A", "region": 5}, {"day": 11, "name": "音樂劇《跑跑殭丙仁》｜19:30場", "time": "19:30～21:40（依官方130分鐘推算）", "place": "北藝中心球劇場（士林區）", "venue": "北藝中心", "addr": "臺北表演藝術中心球劇場", "urls": ["https://tpac.org.taipei/program/2061"], "note": "官方逐場及演出長度，結束時刻為推算。", "grade": "A", "region": 4}, {"day": 12, "name": "音樂劇《跑跑殭丙仁》｜14:30場", "time": "14:30～16:40（依官方130分鐘推算）", "place": "北藝中心球劇場（士林區）", "venue": "北藝中心", "addr": "臺北表演藝術中心球劇場", "urls": ["https://tpac.org.taipei/program/2061"], "note": "官方逐場及演出長度，結束時刻為推算。", "grade": "A", "region": 4}, {"day": 12, "name": "音樂劇《跑跑殭丙仁》｜19:30場", "time": "19:30～21:40（依官方130分鐘推算）", "place": "北藝中心球劇場（士林區）", "venue": "北藝中心", "addr": "臺北表演藝術中心球劇場", "urls": ["https://tpac.org.taipei/program/2061"], "note": "官方逐場及演出長度，結束時刻為推算。", "grade": "A", "region": 4}, {"day": 13, "name": "音樂劇《跑跑殭丙仁》｜14:30場", "time": "14:30～16:40（依官方130分鐘推算）", "place": "北藝中心球劇場（士林區）", "venue": "北藝中心", "addr": "臺北表演藝術中心球劇場", "urls": ["https://tpac.org.taipei/program/2061"], "note": "官方逐場及演出長度，結束時刻為推算。", "grade": "A", "region": 4}, {"day": 11, "name": "2026 VoxUnity 沃！國際合唱音樂節", "time": "場次時刻待核", "place": "新北市藝文中心演藝廳（板橋區）", "venue": "", "addr": "板橋莊敬路62號", "urls": ["https://www.opentix.life/event/2096886851738198017"], "note": "售票活動區間含12/11；當日確切演出待核。", "grade": "B", "region": 3}, {"day": 12, "name": "臺北富邦勇士 vs 澳門昊駿（EASL 東超）", "time": "17:00 開賽・散場未公布", "place": "臺北和平籃球館（大安區）", "venue": "和平籃球館", "addr": "臺北和平籃球館", "urls": ["https://tix.fubonbraves.com/UTK0106_?BULLETIN_ID=P1GKKO5M&IS_URL=N&MENU=1"], "note": "19:00～19:30僅為營運推估，非正式散場。", "grade": "A", "region": 2}, {"day": 12, "name": "Garmin Playground 運動生活遊樂場", "time": "10:00～19:00（最後入場18:00）", "place": "華山1914 中4B館（中正區）", "venue": "華山1914", "addr": "華山1914 中4B館", "urls": ["https://www.garmin.com.tw/news/garmin/news-2026-nov-playground/", "https://www.huashan1914.com/exhibition/Garmin%20Playground"], "note": "付費課程12/12 09:00起、12/13 08:00起，分時預約。", "grade": "A", "region": 5}, {"day": 13, "name": "Garmin Playground 運動生活遊樂場", "time": "10:00～19:00（最後入場18:00）", "place": "華山1914 中4B館（中正區）", "venue": "華山1914", "addr": "華山1914 中4B館", "urls": ["https://www.garmin.com.tw/news/garmin/news-2026-nov-playground/", "https://www.huashan1914.com/exhibition/Garmin%20Playground"], "note": "付費課程12/12 09:00起、12/13 08:00起，分時預約。", "grade": "A", "region": 5}, {"day": 13, "name": "2026 風動室內樂團《無限》ACG電玩動漫音樂會", "time": "19:30～21:20（依官方110分鐘推算）", "place": "北藝中心大劇院（士林區）", "venue": "北藝中心", "addr": "臺北表演藝術中心大劇院", "urls": ["https://tpac.org.taipei/program/2057", "https://www.opentix.life/event/1955916913608867841"], "note": "北藝官方確認僅12/13 19:30錄影場，非12/12。", "grade": "A", "region": 4}, {"day": 13, "name": "【ESO 大師精選】烈聲與低語－梵志登與ESO", "time": "14:30 開演・散場未公布", "place": "國家音樂廳（中正區）", "venue": "國家兩廳院", "addr": "國家音樂廳", "urls": ["https://www.evergreensymphony.org/concert/223?tab=1", "https://www.opentix.life/event/2102976712891215872"], "note": "長榮交響樂團正式節目表確認台北場12/13 14:30，12/11為高雄場；不重複加入。", "grade": "A", "region": 5}];
+    rows.forEach(add);
+    function amend(d,word,time,note,urls){const c=find(d,word);if(!c)return;if(time)tx(c,'.time-text',time);if(note)q(c,'.event-note')?.append(' '+note);urls.forEach(u=>link(q(c,'.event-footer'),u,'最新來源 ↗'));return c;}
+    const marathon='https://www.ntpc.gov.tw/ch/home.jsp?id=e8ca970cde5c00e1&dataserno=5b21e6afe50e0de92d62b89c880baf92';
+    amend(6,'新北耶誕馬拉松',null,'市府交管另見公告；05:30起跑、10:00活動結束、11:00最晚交管，三者不同。',[marathon]);
+    amend(6,'阿信演唱會',null,'拓元僅列12/6單場，未見12/7加場。',['https://tixcraft.com/activity/detail/26_ashin']);
+    amend(6,'白沙屯媽祖',null,'市府正式交管公告，逐段解除時刻仍待核。',['https://www.traffic.ntpc.gov.tw/home.jsp?id=54fa46e9e522dde4&act=be4f48068b2b0031&dataserno=bd4414e121475d3a582953afa3320d13']);
+    const police='https://app2.ntpd.gov.tw/Mobile_TrafficInfo/RoadEvents_PoliceText_Main?Type=A';
+    amend(6,'淡水福佑宮',null,'警廣確認08:00～22:00禁入範圍，另08:30起隊伍疏導紀錄；非新增全線封閉。',[police]);
+    amend(6,'跑跑殭丙仁','14:30～16:40（依官方130分鐘推算）','北藝中心球劇場；主辦公布長度130分鐘。',['https://tpac.org.taipei/program/2061']);
+    amend(13,'LKK4','08:00～18:00（場館檔期）','世貿一館1F，非南港展覽館。',['https://www.twtc.com.tw/exhibition_more.aspx?p=menu1&id=31642']);
+    for(let d=11;d<=13;d++)amend(d,'拾光祭',null,'地點為大巨蛋園區松菸大道；與松山文創園區其他活動分開，12/12與大巨蛋演唱會人流重疊。',['https://event.elle.com.tw/2026/taipei_dome_eastwave_festival/']);
+    // Road entries are explicit date/time windows, not an assumed all-week period.
+    const road=(id,title,time,body,url)=>{let c=by(id);if(!c){c=document.createElement('article');c.id=id;c.className='traffic-card';c.innerHTML='<div class="traffic-head"><span class="traffic-icon">!</span><h3></h3></div><p class="traffic-status"></p><p class="traffic-time"></p><p class="traffic-body"></p><div class="event-footer"></div>';q(document,'#traffic .traffic-list').prepend(c);}tx(c,'h3',title);tx(c,'.traffic-time',time);tx(c,'.traffic-body',body);tx(c,'.traffic-status','A 官方公告／依現場指揮');link(q(c,'.event-footer'),url,'公告來源 ↗');return c;};
+    road('t-1206-zhongxing','中興橋臺北端引道夜間銑鋪','12/6 22:00～12/7 01:00交管；01:00～06:00引道全線封閉','臺北往新北：成都路、康定路、漢口街二段、中華路、忠孝西路三段，上忠孝橋；新北往臺北靠右改道桂林路。','https://pwd.gov.taipei/News_Content.aspx?n=5C3C29C78077C93E&s=9C33FA4603161CC2&sms=72544237BBE4C5F6');
+    road('t-1206-civic','市民高架道路更新','12/6 23:00～12/7 06:00','臺北車站至新生高架；金山北路、建國南路匝道封閉；主線方向細節未核，依警廣及現場。','https://www.1968services.tw/pbs/11512040263-0');
+    road('t-1206-chenglu','成蘆大橋汽機車分隔島拆除（第一階段）','12/7～2027/1/4 每晚22:00～翌日06:00','往蘆洲方向通往環堤大道匝道封閉；主橋段占外側車道及機車道，只留內側一車道；工區禁停，公車動線不變。第二階段1/5～1/15另有不同匝道管制。','https://www.ntpc.gov.tw/ch/home.jsp?id=e8ca970cde5c00e1&dataserno=f4fc7387a84c931ac5b99d55bd9b868b');
+    const t=by('t-1206-tamsui');if(t)link(q(t,'.event-footer'),police,'警廣交管紀錄 ↗');
+    const m=by('t-1130-marathon');if(m)link(q(m,'.event-footer'),marathon,'新北市府交管公告 ↗');
+    // Replace two low-priority weekend windows, retain Khalid and wildlife run in candidates.
+    const rank=by('rank-next-1213');if(rank){let cards=[...rank.querySelectorAll('.rank-card')];const repl=(c,time,loc,note,addr)=>{if(!c)return;tx(c,'.rank-time',time);tx(c,'.rank-location',loc);tx(c,'.rank-reason',note);c.dataset.rankDate='2026-12-12';let a=q(c,'.rank-navigation a');if(a)a.href='https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(addr)+'&travelmode=driving';};repl(cards[8],'12/12 18:45～19:45（推估）','和平籃球館・EASL東超','17:00開賽；觀察比賽結束客流，不保證散場。','臺北和平籃球館');repl(cards[9],'12/12 18:30～20:00','大安森林公園・耶誕活動','市集、音樂會預定19:00結束，分散離場。','大安森林公園露天音樂臺');}
+    const watch=q(document,'#top10 .fusion-watch');if(watch)watch.textContent='其他順路觀察：12/7 21:00～22:30 TICC Khalid（推估）；12/8、10 Zepp；12/11 21:00～22:30 南港北流／Legacy TERA；12/12～13 17:30～19:30 華山 GAMFORCE、Garmin；12/13 10:30～12:00 野生動物路跑及09:30～11:00正念超慢跑；12/13 21:00～22:00 SUB LIVE honeydip、北藝中心ACG（推估）。';
+    const audit=by('audit-notes');if(audit){for(let n of audit.querySelectorAll('.info-box'))if(/12\/5 資訊更新/.test(n.textContent))n.remove();let n=document.createElement('div');n.className='info-box';n.textContent='12/6 資訊更新：阿信拓元售票僅列12/6，Honeydip已補正式售票。三重鎮重宮路關、地方特考試場、牯嶺街閉市鐘點及部分節目時刻仍待核；ESO臺北場已確認12/13 14:30；未確認資訊不列為確定封路或散場。';audit.append(n);}
+    const stamp=q(document,'.update-stamp time');if(stamp){stamp.textContent='最後更新 12/6 19:52';stamp.dateTime='2026-12-06T19:52:00+08:00';}tx(document,'.footer-fine','資訊更新：2026/12/06 19:52（臺灣時間）｜實際以主辦及官方公告為準。© 2026 跑車人生記帳本 · VIP 專屬');
+    tx(document,'#calendar .section-intro','依日期查看活動。官方結束時間後30分鐘、推估結束後60分鐘淡灰；結束後90分鐘自動隱藏。未公布結束時間者保留至當日終了。');
+  }
+  applyDec06Update();
+  function applyDec06LateReview(){
+    const by=id=>document.getElementById(id), q=(c,s)=>c?.querySelector(s), tx=(c,s,v)=>{const n=q(c,s);if(n)n.textContent=v;};
+    const link=(c,u,label='複查來源 ↗')=>{const f=q(c,'.event-footer');if(!f||[...f.querySelectorAll('a')].some(a=>a.getAttribute('href')===u))return;const a=document.createElement('a');a.className='source-link';a.href=u;a.target='_blank';a.rel='noopener noreferrer';a.textContent=label;f.append(a);};
+    const edit=(id,time,note,u,opts={})=>{const c=by(id);if(!c)return;if(time)tx(c,'.time-text',time);if(note)tx(c,'.event-note',note);if(opts.place)tx(c,'.event-place',opts.place);if(opts.name)tx(c,'.event-name',opts.name);if(opts.end){c.dataset.explicitEnd=opts.end;c.dataset.endEstimated=opts.estimated?'1':'0';}if(opts.replace)q(c,'.event-footer')?.querySelectorAll('a.source-link').forEach(a=>a.remove());if(u)link(c,u);c.dataset.reviewDate='2026-12-06';return c;};
+    for(let i=27;i<=33;i++)edit('ev-1206-new-'+i,'11:00～19:00（最後入場18:30）','松菸藝巷空間；展至12/13，園區公告每日11:00～19:00；分散離場。','https://www.songshanculturalpark.org/exhibition/activity/37478e08-b215-4744-a1b9-3050f2120bb2',{replace:true});
+    for(let i=34;i<=37;i++)edit('ev-1206-new-'+i,'10:00～18:00（'+(i===34?'Young Day，限學生持證':'一般民眾開放')+'）','華山東2A、2B、2C、2D館；12/10為學生限定日，12/11～13一般開放；閉展時間非保證散場。','https://www.huashan1914.com/exhibition/2026%20GAMFORCE',{place:'華山1914東2A、2B、2C、2D館（中正區）'});
+    edit('ev-1206-new-25','19:30～約21:00（依節目90分鐘推算）','國家兩廳院演奏廳；售票頁列演出約90分鐘（含中場），實際散場依現場。','https://www.opentix.life/event/2111009830742409217');
+    const vox=edit('ev-1206-new-42','13:00～17:30（合唱馬拉松）','12/11為板橋車站站前廣場合唱馬拉松；12/12、13夜間音樂會另在新北市藝文中心演藝廳。','https://christmasland.ntpc.gov.tw/online-offline-events-detail.php?i=5',{place:'板橋車站站前廣場（板橋區）',name:'VoxUnity 沃！國際合唱音樂節｜合唱馬拉松',replace:true});
+    if(vox){delete vox.dataset.venue;for(const a of vox.querySelectorAll('a'))if(/google\.com\/maps|maps\.google/.test(a.href))a.href='https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent('新北市板橋車站站前廣場')+'&travelmode=driving';}
+    for(const id of ['ev-1205-33','ev-1205-44']){const c=by(id);if(c){link(c,'https://christmasland.ntpc.gov.tw/online-offline-events-detail.php?i=5');q(c,'.event-note')?.append(' 12/11站前廣場為不同活動；此場19:30開演，結束未公布。');c.dataset.reviewDate='2026-12-06';}}
+    for(const i of [19,20])edit('ev-1206-new-'+i,'14:30～約16:00（依節目90分鐘推算）','文化部公開資料轉載列兩日14:30場次；售票頁演出90分鐘，結束為推算，依現場。','https://calendar.ioi.tw/e/2008');
+    edit('ev-1206-new-21','05:30～10:30（場地申借活動時段，非保證散場）','成蘆橋下及河濱自行車道；場地申借時段05:30～10:30，12/13 16:00前復原非活動散場。','https://www.hrcm.ntpc.gov.tw/Service/EventCalendar/Detail/%E8%B6%85%E6%85%A2%E8%B7%91');
+    for(const [id,d,end,early] of [['ev-1205-26',12,'20:00','19:00'],['ev-1205-37',13,'17:00','16:00']])edit(id,null,'兩個官方公告閉市時間不同（'+early+'／'+end+'）；自動隱藏採較晚時間，非已確認散場；封街另至12/13 22:00。','https://www.gov.taipei/News_Content.aspx?n=F0DDAF49B89E9413&s=8CDBB2F065FB8962&sms=72544237BBE4C5F6',{end:'2026-12-'+d+'T'+end+':00+08:00',estimated:true});
+    for(let i=0;i<=2;i++)edit('ev-1206-new-'+i,null,'松菸南向製菸工廠1樓；展至12/14，12/11～13每日11:00～19:30，12/14另有縮短時段。','https://www.kadokawa.com.tw/zh-hant/blog/posts/20261127');
+    for(let i=12;i<=17;i++){const c=by('ev-1205-'+i);if(c){q(c,'.event-note')?.append(' 官方場館檔期至12/14，本頁目前僅列至12/13。');link(c,'https://www.expopark.taipei/News_Content.aspx?n=91&s=4636');c.dataset.reviewDate='2026-12-06';}}
+    edit('ev-1205-34',null,'華山 Legacy Taipei（非南港 Legacy TERA）；19:30開演，散場未公布。','https://www.legacy.com.tw/article/page/taipei/3279',{replace:true});
+    const easl='https://pleagueofficial.com/easl-season/26-27';
+    edit('ev-1206-new-43','17:10 開賽（聯盟賽程）・散場未公布','聯盟正式賽程12/12 17:10，原17:00可作提前到場觀察；和平籃球館；實際散場未公布。',easl);
+    for(const c of by('rank-next-1213')?.querySelectorAll('.rank-card')||[])if(q(c,'.rank-location')?.textContent.includes('EASL'))tx(c,'.rank-reason','聯盟賽程17:10開賽；觀察比賽結束客流，非保證散場。');
+    const p=by('day-panel-1209'), src=by('ev-1206-new-43');if(p&&src&&![...p.querySelectorAll('.event-name')].some(n=>n.textContent.includes('長崎'))){const c=src.cloneNode(true);c.id='ev-1206-review-easl-1209';tx(c,'.event-name','臺北富邦勇士 vs 長崎維爾卡（EASL 東超）');tx(c,'.time-text','19:10 開賽（聯盟賽程）・散場未公布');tx(c,'.event-note','聯盟正式賽程12/9 19:10，臺北和平籃球館；散場未公布。');q(c,'.event-footer')?.querySelectorAll('a.source-link').forEach(a=>a.remove());link(c,easl);q(p,'.event-stack')?.append(c);for(const r of document.querySelectorAll('#areas .region-panels .tab-panel[data-event-refs]')){let refs=r.dataset.eventRefs.split(/\s+/);if(refs.includes(src.id)){refs.push(c.id);r.dataset.eventRefs=refs.join(' ');}}}
+    const road=(id,title,time,body,url)=>{let c=by(id);if(!c){c=document.createElement('article');c.id=id;c.className='traffic-card';c.innerHTML='<div class="traffic-head"><span class="traffic-icon">!</span><h3></h3></div><p class="traffic-status"></p><p class="traffic-time"></p><p class="traffic-body"></p><div class="event-footer"></div>';q(document,'#traffic .traffic-list')?.prepend(c);}if(title)tx(c,'h3',title);if(time)tx(c,'.traffic-time',time);if(body)tx(c,'.traffic-body',body);tx(c,'.traffic-status','A 官方公告／依現場指揮');link(c,url,'官方公告 ↗');c.dataset.reviewDate='2026-12-06';};
+    road('t-1205-wucha-follow',null,'12/11、12 每晚23:00～翌日06:00','中山路二段（福祥路至景平路）及連城路（中山路二段至景平路）封閉，改道景平路及泰和街。與12/5首晚封閉路段不同。','https://www.teardown.ntpc.gov.tw/home.jsp?act=be4f48068b2b0031&dataserno=0910efa64b53fa1165bdc07261e1f1ef&id=8c4540120c916d8b&mserno=cb6174c8ed4c59aef8f4d0331e6cef04');
+    road('t-1201-wenshan','文山南環段Y2A站｜木新路、木柵路交維','2026/12/5～2027/11月底（預計，非確定解封時刻）','木柵路3段（木柵國小至萬壽橋）往動物園及新店方向各剩單一車道；木新路1段（開元街口至木柵路3段口）同步交維。依現場施工標誌。','https://www.gov.taipei/News_Content.aspx?n=D0042A87C2F0270A&s=C6A6F1FCA2BBAC67');
+    road('t-1206-ruifang','瑞芳台2線西向75K～79K施工','12/7～12/11 每日07:00～18:00（遇雨順延）','封閉西向外側車道，維持單車道供雙向通行；依交管人員指揮。','https://www.thb.gov.tw/NewsConstructionRoad_Content.aspx?n=353&s=245659');
+    road('t-1206-tamsui-road','淡水台2乙線夜間刨鋪','12/7～12/10 每晚22:00～翌日06:00（遇雨順延）','中正東路一段坪頂路口至鼻頭街、平遠街路口及竿蓁一街路口間（15K+323～16K+535），部分單向全車道封閉，調撥對向供雙向通行。','https://www.thb.gov.tw/NewsConstructionRoad_Content.aspx?n=353&s=245660');
+    road('t-1202-64-bali-long',null,null,null,'https://www.thb.gov.tw/News_Content_Table.aspx?n=7839&s=309349&sms=13275');
+    road('t-1206-chenglu',null,null,null,'https://www.publicwork.ntpc.gov.tw/home.jsp?act=be4f48068b2b0031&dataserno=aa059e508e36f9f56d5c08d9ef40a781&id=11');
+    const audit=by('audit-notes');if(audit){const n=document.createElement('div');n.className='info-box';n.textContent='12/6 晚間複查：已補正木柵路Y2A交維、中和五叉陸橋第二階段、瑞芳台2及淡水台2乙施工；補正合唱馬拉松場地與時間、電競展學生限定日及部分活動結束時間。牯嶺街閉市時間仍有差異；未公布之散場及專案封路仍依官方及現場。';audit.append(n);}
+    const stamp=q(document,'.update-stamp time');if(stamp){stamp.textContent='最後更新 12/6 晚間複查';stamp.dateTime='2026-12-06';}tx(document,'.footer-fine','資訊更新：2026/12/06 晚間複查（臺灣時間）｜實際以主辦及官方公告為準。© 2026 跑車人生記帳本 · VIP 專屬');
+  }
+  applyDec06LateReview();
+
+
+
 
 
 
@@ -3653,14 +3720,14 @@ var footerFine=document.querySelector('.footer-fine');if(footerFine)footerFine.t
     if (!target) return;
     (panel.getAttribute('data-event-refs') || '').split(/\s+/).forEach(function(id){
       var original = document.getElementById(id);
-      if (!original) return;
+      if (!original || original.hidden) return;
       var dayPanel = original.closest('.day-panels .tab-panel');
       var dateButton = dayPanel && document.getElementById(dayPanel.getAttribute('aria-labelledby'));
       var dateValue = dateButton && dateButton.getAttribute('data-date');
       if (isExpiredCarryover(dateValue)) return;
       var copy = original.cloneNode(true);
       copy.removeAttribute('id');
-      copy.classList.remove('is-past','is-past-estimated');
+      copy.hidden=false;
       if (dayPanel) {
         if (dateValue) {
           var datePill = document.createElement('span');
@@ -3854,22 +3921,21 @@ var footerFine=document.querySelector('.footer-fine');if(footerFine)footerFine.t
   // 只在「今天」的日期面板：散場／閉場時間已過的卡片淡灰並置底。
   // 無明確結束時間、或來源對結束時間有分歧時，保持正常顯示。
   function cardEndInfo(card) {
-    var span=card.querySelector('.time-text');
-    if (!span) return null;
-    var text=span.textContent.trim();
-    if (/來源有差異|不同來源說法不一|非集中散場|非散場|駐駕|團拜|移動車隊|車掃/.test(text)) return null;
-    var pair=/([01]?\d|2[0-3]):([0-5]\d)\s*[～~–—-]\s*(?:約\s*)?([01]?\d|2[0-3]):([0-5]\d)/g;
-    var end=null, match;
-    while ((match=pair.exec(text)) !== null) {
-      var startMinutes=Number(match[1])*60+Number(match[2]);
-      var endMinutes=Number(match[3])*60+Number(match[4]);
-      // 結束時間早於開始時間時，表示跨午夜、結束於隔天。
-      end=endMinutes<startMinutes ? endMinutes+1440 : endMinutes;
-    }
-    if (end!==null) return {minutes:end, estimated:/推估|推算|約|媒體|彙整/.test(text)};
-    // 明確表示預估散場的情形，保留「推估」標示。
-    var guessed=text.match(/(?:約\s*)?([01]?\d|2[0-3]):([0-5]\d)\s*散場（推估）/);
-    if (guessed) return {minutes:Number(guessed[1])*60+Number(guessed[2]),estimated:true};
+    if(card.dataset.explicitEnd) return {absolute:Date.parse(card.dataset.explicitEnd),estimated:card.dataset.endEstimated==='1'};
+    var text=card.querySelector('.time-text')?.textContent.trim()||'';
+    if (/來源有差異|不同來源|時間有差異|結束時間有差異|非集中散場|駐駕|團拜|移動車隊|車掃|回宮未公布|交管非散場|管制非散場/.test(text)) return null;
+    var clock='([01]?\\d|2[0-4]):([0-5]\\d)';
+    var pattern=new RegExp(clock+'\\s*[～~–—-]\\s*(?:翌日|隔日|次日)?\\s*(?:約\\s*)?'+clock,'g');
+    var end=null,m;
+    // Ignore parenthetical entry cutoffs / subgroup clocks when a primary range is present.
+    var main=text.split(/[（(]/)[0];
+    while((m=pattern.exec(main))!==null){var a=+m[1]*60+ +m[2],b=+m[3]*60+ +m[4];end=b<a||/翌日|隔日|次日/.test(m[0])?b+1440:b;}
+    if(end!==null)return {minutes:end,estimated:/推估|推算|約|媒體|彙整|預計/.test(text)};
+    // A stated closing time or duration can be used, but never infer an ending from opening/entry time alone.
+    m=text.match(/(?:預計|預定|約|預估)?\s*([01]?\d|2[0-4]):([0-5]\d)\s*(?:結束|閉展|閉場|散場(?!未)|閉市|休園)/);
+    if(m)return {minutes:+m[1]*60+ +m[2],estimated:/推估|推算|約|媒體|預計|預定/.test(text)};
+    m=text.match(/([01]?\d|2[0-3]):([0-5]\d)\s*(?:開演|開始)[^\n]*?約?\s*(\d+)\s*分鐘/);
+    if(m)return {minutes:+m[1]*60+ +m[2]+ +m[3],estimated:true};
     return null;
   }
   function taipeiClock() {
@@ -3879,59 +3945,95 @@ var footerFine=document.querySelector('.footer-fine');if(footerFine)footerFine.t
     var v={};parts.forEach(function(p){v[p.type]=p.value});
     return {date:v.year+'-'+v.month+'-'+v.day,minutes:Number(v.hour)*60+Number(v.minute)};
   }
+  function dateMs(date){return Date.parse(date+'T00:00:00+08:00');}
+  function dateISO(ms){return new Date(ms+8*3600000).toISOString().slice(0,10);}
+  function endMs(card,day){let info=cardEndInfo(card);return info?{time:info.absolute??(dateMs(day)+info.minutes*60000),estimated:info.estimated}:null;}
   function refreshExpiredCards() {
-    var now=taipeiClock();
-    document.querySelectorAll('.day-panels .tab-panel').forEach(function(panel){
-      var dayButton=document.getElementById(panel.getAttribute('aria-labelledby'));
-      var today=!!(dayButton && dayButton.getAttribute('data-date')===now.date);
-      var stack=panel.querySelector('.event-stack');
-      if (!stack) return;
-      var cards=Array.prototype.slice.call(stack.querySelectorAll(':scope > .event-card'));
-      var past=[],upcoming=[];
-      cards.forEach(function(card){
-        var end=today?cardEndInfo(card):null;
-        // 官方時段寬限30分鐘；「推估」或「約」的結束時間寬限60分鐘。
-        var isPast=!!(end && now.minutes>=end.minutes+(end.estimated?60:30));
-        card.classList.toggle('is-past',isPast);
-        card.classList.toggle('is-past-estimated',isPast && end.estimated);
-        (isPast?past:upcoming).push(card);
-      });
-      // 每次重排都維持開始時間排序；僅「今天」把已過時段移到最後。
-      // 跨日後昨日會恢復原始時間順序，不會殘留昨天的置底狀態。
-      function startTime(card){
-        var t=card.querySelector('.time-text');
-        var m=t&&t.textContent.match(/(?:^|[^\d])([01]?\d|2[0-3]):([0-5]\d)(?!\d)/);
-        return m?Number(m[1])*60+Number(m[2]):Infinity;
+    const now=Date.now(), today=taipeiDate(), todayStart=dateMs(today), todayPanel=document.querySelector('#calendar .tab-day[data-date="'+today+'"]');
+    const target=todayPanel&&document.getElementById(todayPanel.getAttribute('aria-controls'))?.querySelector('.event-stack');
+    let changed=false;
+    // Cross-midnight events remain available on the following day until their own expiry.
+    if(target)document.querySelectorAll('.day-panels .tab-panel').forEach(panel=>{
+      const d=document.getElementById(panel.getAttribute('aria-labelledby'))?.dataset.date;if(!d||d>=today||dateMs(d)<todayStart-86400000)return;
+      for(const c of panel.querySelectorAll('.event-stack > .event-card:not([data-carry-copy])')){
+        const e=endMs(c,d);if(!e||e.time+90*60000<=todayStart||now>=e.time+90*60000||!c.id)continue;
+        const title=c.querySelector('.event-name,.event-preview-title')?.textContent.trim();
+        if([...target.querySelectorAll('.event-card')].some(x=>{const n=x.querySelector('.event-name,.event-preview-title')?.textContent.trim();return title&&n&&(n===title||n===title+'（跨日續場）'||x.dataset.carryCopy===c.id);} ))continue;
+        const clone=c.cloneNode(true);clone.id=c.id+'-carry-'+today;clone.dataset.carryCopy=c.id;clone.dataset.explicitEnd=new Date(e.time).toISOString();clone.dataset.endEstimated=e.estimated?'1':'0';clone.hidden=false;
+        clone.querySelector('.event-note')?.append(' 前一日跨午夜續場，依原活動結束時間計算。');target.prepend(clone);changed=true;
+        for(const r of document.querySelectorAll('#areas .region-panels .tab-panel'))if((r.dataset.eventRefs||'').split(/\s+/).includes(c.id))r.dataset.eventRefs+=' '+clone.id;
       }
-      upcoming.sort(function(a,b){return startTime(a)-startTime(b)});
-      past.sort(function(a,b){return startTime(a)-startTime(b)});
-      upcoming.concat(past).forEach(function(card){stack.appendChild(card)});
     });
+    document.querySelectorAll('.day-panels .tab-panel').forEach(panel=>{
+      const d=document.getElementById(panel.getAttribute('aria-labelledby'))?.dataset.date,stack=panel.querySelector('.event-stack');if(!d||!stack)return;
+      const cards=[...stack.querySelectorAll(':scope > .event-card')];const past=[],upcoming=[];
+      for(const c of cards){const e=endMs(c,d), onToday=d===today;const hide=!!(onToday&&e&&now>=e.time+90*60000);if(c.hidden!==hide){c.hidden=hide;changed=true;}
+        const gray=!!(onToday&&e&&!hide&&now>=e.time+(e.estimated?60:30)*60000);c.classList.toggle('is-past',gray);c.classList.toggle('is-past-estimated',gray&&e.estimated);(gray?past:upcoming).push(c);}
+      const visible=cards.filter(c=>!c.hidden).length;const intro=panel.querySelector('.panel-intro span');if(intro)intro.textContent='共 '+visible+' 筆活動資訊';
+      let empty=panel.querySelector('.daily-empty-1206');if(!empty){empty=document.createElement('p');empty.className='info-box daily-empty-1206';empty.textContent='目前沒有剩餘活動，請切換日期查看。';stack.after(empty);}empty.hidden=visible!==0;
+      const st=c=>{let m=c.querySelector('.time-text')?.textContent.match(/(?:^|[^\d])([01]?\d|2[0-3]):([0-5]\d)(?!\d)/);return m?+m[1]*60+ +m[2]:Infinity;};
+      upcoming.sort((a,b)=>st(a)-st(b));past.sort((a,b)=>st(a)-st(b));upcoming.concat(past).forEach(c=>stack.appendChild(c));
+      if(d===today){const summary=document.getElementById('today-note');if(summary)summary.textContent='今天 '+today.slice(5).replace('-','/')+'・'+visible+' 筆尚顯示活動';}
+    });
+    // A region clone must never keep a hidden daily card alive.
+    if(changed)document.querySelectorAll('.region-panels .tab-panel[data-rendered="1"]').forEach(panel=>{panel.querySelector('.event-stack')?.replaceChildren();panel.removeAttribute('data-rendered');fillRegion(panel.id);});
   }
-
-  // Hide one-day alerts at midnight while preserving the cross-day 八德封街 warning until 11/16 02:00.
-  function refreshTimeLimitedTraffic() {
-    var now=taipeiClock();
-    var hh=String(Math.floor(now.minutes/60)).padStart(2,'0');
-    var mm=String(now.minutes%60).padStart(2,'0');
-    var stamp=now.date+'T'+hh+':'+mm;
-    // 11/14 林口遶境只有單日活動，不可跟著 11/15 週日銜接卡保留到 11/16。
-    document.querySelectorAll('#traffic .traffic-card[data-carryover-only]').forEach(function(card){
-      var title=card.querySelector('h3');
-      if(title && /^11\/14 林口樂林園/.test(title.textContent)){
-        card.setAttribute('data-visible-until','2026-11-15T00:00');
-      }
-    });
-    document.querySelectorAll('[data-visible-until]').forEach(function(el){
-      el.hidden = stamp>=el.getAttribute('data-visible-until');
-    });
-    var urgent=document.getElementById('urgent-traffic');
-    if(urgent){
-      var anyVisible=Array.prototype.some.call(urgent.querySelectorAll('.urgent-link'),function(a){return !a.hidden});
-      urgent.hidden=!anyVisible;
-      var title=document.getElementById('urgent-traffic-title');
-      if(title) title.textContent=now.date>='2026-11-22' ? '12/4～12/6 重要交通提醒' : (now.date>='2026-11-16' ? '跨日封街｜八德路至 11/16 02:00' : (now.date>='2026-11-15' ? '11/15（日）仍有效的跨日交管' : '11/14（六）重要交通管制'));
+  // Structured schedule registry. Each window is [start, end]; repeated nightly windows do not become continuous closures.
+  function roadSchedule(card){
+    const id=card.id, title=card.querySelector('h3')?.textContent||'';
+    const at=(d,t)=>dateMs(d)+t.split(':').reduce((x,y)=>x*60+Number(y),0)*60000;
+    const dec=(n)=>'2026-12-'+String(n).padStart(2,'0');
+    const one=(a,b,c,d)=>[[at(dec(a),b),at(dec(c),d)]];
+    const daily=(days,st,en)=>days.map(d=>[at(dec(d),st),at(dec(d),en)+(en<=st?86400000:0)]);
+    const range=(a,b)=>Array.from({length:b-a+1},(_,i)=>a+i);
+    const absolute=(a,b)=>[[Date.parse(a+'+08:00'),Date.parse(b+'+08:00')]];
+    const map={
+      't-1206-zhongxing':one(6,'22:00',7,'06:00'), 't-1206-civic':one(6,'23:00',7,'06:00'),
+      't-1206-chenglu':Array.from({length:29},(_,i)=>[at(dec(7),'22:00')+i*86400000,at(dec(7),'22:00')+i*86400000+8*3600000]),
+      't-1205-dome':one(12,'14:00',12,'22:00'), 't-1205-wucha-follow':daily([11,12],'23:00','06:00'),
+      't-1205-xmas-concert':daily([12,13],'12:00','24:00'), 't-1205-guling':one(11,'20:00',13,'22:00'),
+      't-1205-miramar':absolute('2026-12-09T00:00','2027-12-10T00:00'),
+      't-1205-marathon-parking':one(5,'14:00',6,'09:30').concat(one(6,'02:00',6,'11:00')),
+      't-1204-luzhou':one(5,'00:00',7,'00:00'), 't-1204-zepro':one(6,'06:00',6,'09:30'),
+      't-1202-wucha':one(5,'23:00',6,'06:00'), 't-1202-yuanshan':absolute('2026-12-05T00:00','2029-04-27T00:00'),
+      't-1202-linkou':daily([5,6],'09:00','17:00'), 't-1202-64-bali-long':absolute('2026-11-25T08:00','2026-12-09T17:00'),
+      't-1206-tamsui':one(6,'08:00',6,'22:00'), 't-1201-wenshan':absolute('2026-12-05T00:00','2027-12-01T00:00'), 't-1206-ruifang':daily(range(7,11),'07:00','18:00'), 't-1206-tamsui-road':daily(range(7,10),'22:00','06:00'),
+      't-1130-marathon':one(6,'00:00',6,'11:00'), 't-1130-baishatun':one(4,'00:00',7,'00:00'),
+      'traffic-20261202-1213-sogo':daily([5,6,12,13],'10:00','22:00').concat(daily(range(7,11),'15:00','22:00')),
+      'traffic-20261205-06-xinyi':daily([5,6],'00:00','24:00'),
+      'traffic-20261204-06-xmas':daily([4,5],'11:00','22:00').concat(daily([6],'11:00','21:00')),
+      'traffic-20261123-maokong-works':daily([7],'21:00','06:00'),
+      't-1205-xindian':one(5,'07:00',5,'12:00'), 't-1202-yonghe':daily([4,5],'09:00','16:00'),
+      't-1202-chenglu':one(4,'23:00',5,'06:00'), 't-1202-64-bali':daily([3,4],'23:00','06:00'), 't-1202-64-east':daily([2,3,4],'22:00','06:00')
+    };
+    if(title==='板橋歡樂耶誕城')return Array.from({length:45},(_,i)=>[Date.parse('2026-11-13T07:00+08:00')+i*86400000,Date.parse('2026-11-13T23:00+08:00')+i*86400000]);
+    if(map[id])return map[id];
+    // Older cards without reliable structured windows are expired by their stored cutoff, not carried into this week.
+    const until=card.dataset.visibleUntil; if(until&&until>='2026-12-06T00:00'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(until))return [[dateMs(until.slice(0,10)),Date.parse(until+'+08:00')]];
+    return [];
+  }
+  function refreshTimeLimitedTraffic(){
+    const now=Date.now(), today=taipeiDate(), start=dateMs(today), finish=start+86400000, grace=30*60000;
+    const cards=[...document.querySelectorAll('#traffic .traffic-card')], top=document.getElementById('urgent-traffic'), list=top?.querySelector('.urgent-links');
+    const shown=[], seen=new Set();
+    // Use the card's authoritative interval(s); today includes scheduled later today and last night's still-valid items.
+    for(let i=0;i<cards.length;i++){const c=cards[i], windows=roadSchedule(c).filter(w=>Number.isFinite(w[0])&&Number.isFinite(w[1])&&w[1]>w[0]);
+      const title=c.querySelector('h3')?.textContent.trim()||'';const duplicate=seen.has(c.id||title);seen.add(c.id||title);
+      const noEnd=['t-1204-luzhou','t-1130-baishatun','t-1201-wenshan','traffic-20261205-06-xinyi'].includes(c.id);const pad=noEnd?0:grace;const todays=windows.filter(w=>w[0]<finish&&w[1]+pad>start);const valid=todays.filter(w=>now<w[1]+pad);
+      const future=windows.some(w=>w[0]>=finish&&w[0]<dateMs('2026-12-14'));
+      // Bottom list retains future dated alerts, but a recurring card whose today's session ended is removed until tomorrow.
+      c.hidden=duplicate||!(valid.length||(!todays.length&&future));
+      if(!c.hidden&&valid.length){if(!c.id)c.id='traffic-scheduled-'+i;shown.push({c,w:valid});}
     }
+    if(top&&list){list.replaceChildren();for(const {c,w} of shown){const a=document.createElement('a');a.className='urgent-link';a.href='#'+c.id;const strong=document.createElement('strong'),small=document.createElement('small');strong.textContent=c.querySelector('h3')?.textContent||'';
+        const fmt=t=>new Date(t+8*3600000).toISOString().slice(11,16);const short=t=>dateISO(t).slice(5).replace('-','/');
+        small.textContent=w.map(([a,b])=>{if(b-a>=86400000)return '持續管制／依公告及現場';const label=(a<start?short(a)+' ':'')+fmt(a)+'～'+(b>=finish?short(b)+' ':'')+fmt(b);return label+(now>=b?'（預定結束，留意復通）':a>now?'（稍後）':'');}).join('；');
+        if(/時刻未公布|鐘點未公布|時間待核|機動疏導|機動管制/.test(c.querySelector('.traffic-time')?.textContent||'')&&w.some(([a,b])=>b-a>=86400000))small.textContent='依公告／現場指揮，逐段時刻未公布';if(c.id==='traffic-20261205-06-xinyi')small.textContent='晚間演出周邊避塞提醒，非專案封路';if(c.id==='t-1130-marathon')small.textContent='部分路段04:30～10:00；新府～新站封閉起點原文有誤，最晚11:00';a.append(strong,small);list.append(a);}
+      top.hidden=false; if(!shown.length){const e=document.createElement('p');e.className='info-box';e.textContent='目前沒有當日有效或稍後開始的道路提醒；實際依現場公告。';list.append(e);}
+      const title=document.getElementById('urgent-traffic-title');if(title)title.textContent='重要交通提醒｜'+today.slice(5).replace('-','/')+'（今日）';
+      const intro=top.querySelector('.section-intro,.urgent-intro');if(intro)intro.textContent='只顯示今日與跨午夜仍有效的提醒，預定結束後30分鐘自動隱藏。';
+    }
+    const intro=document.querySelector('#traffic .section-intro');if(intro)intro.textContent='今日及未來交通提醒；已結束的當日管制30分鐘後隱藏，跨午夜依實際日期計算。長期及鐘點未公布者依公告期間保留。';
   }
   function layoutVisibleDateTabs() {
     var tabs=Array.prototype.slice.call(document.querySelectorAll('#calendar .day-tabs > .tab-day')).filter(function(t){return !t.hidden});
@@ -4004,10 +4106,8 @@ var footerFine=document.querySelector('.footer-fine');if(footerFine)footerFine.t
     refreshExpiredCards();
     const now=taipeiDate(), old=document.getElementById('rank-current-1205'), oldh=document.getElementById('rank-current-heading');
     if(old){old.hidden=now>'2026-12-06';oldh.hidden=old.hidden;for(let c of old.querySelectorAll('.rank-card')){let m=c.querySelector('.rank-time')?.textContent.match(/12\/(\d+)/);if(m)c.hidden=now>'2026-12-'+m[1].padStart(2,'0');}}
-    document.querySelectorAll('#rank-next-1213 .rank-card').forEach(c=>c.hidden=c.dataset.rankDate<now);
+    document.querySelectorAll('#rank-current-1205 .rank-card,#rank-next-1213 .rank-card').forEach(c=>{let t=c.querySelector('.rank-time')?.textContent||'',d=c.dataset.rankDate||('2026-12-'+(t.match(/12\/(\d+)/)?.[1]||'99').padStart(2,'0'));let m=t.match(/(\d{1,2}):(\d\d)\s*[～~–—-]\s*(\d{1,2}):(\d\d)/);if(d<now)c.hidden=true;else if(d===now&&m){let a=+m[1]*60+ +m[2],b=+m[3]*60+ +m[4];if(b<a)b+=1440;c.hidden=Date.now()>=dateMs(d)+(b+30)*60000;}else c.hidden=false;});
     let rankTitle=document.querySelector('#top10 h2');if(rankTitle)rankTitle.textContent='值得跑的時段｜本週與下週';
-    const title=document.getElementById('urgent-traffic-title');if(title)title.textContent='重要交通提醒｜12/5～12/13';
-    const ti=document.querySelector('#traffic .section-intro');if(ti)ti.textContent='12/5～12/13 交通提醒：道路施工、停車管制與活動疏導分開；請依即時公告及現場指揮。';
   }
   function scheduleTaipeiMidnight() {
     var millisPerDay=86400000, nowInTaipei=Date.now()+8*3600000;
