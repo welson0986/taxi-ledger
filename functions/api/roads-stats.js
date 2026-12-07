@@ -880,6 +880,104 @@ async function geoStats(kv, now) {
   };
 }
 
+// ===== TDX 來源失敗紀錄（relay/lib/fail_log.js）=====
+// 2026-12-08：統計頁「來源失敗次數」是「每輪、每個失敗的來源各加 1」，而失敗的來源每分鐘都會重試，
+// TDX 整體連不上一小時就累積上千次，看不出「幾點、哪個來源、什麼錯誤、連續多久」。這裡只做「記錄」：
+//   - 連續失敗算同一件事件（開始、結束、持續幾分鐘、受影響來源、錯誤文字）；
+//   - 每天：失敗幾次（含重試）、失敗幾分鐘、事件幾件、最長一段、每小時失敗次數、「來源＋錯誤文字」的次數與首次／最後時間；
+//   - 最近 80 筆原始失敗（時間、來源、錯誤文字）。
+// 不改抓取、重試、限速、排程；只記錄，出任何錯都不能影響資料寫入（呼叫的地方有 try/catch）。FL_OFF=1 可停止記錄。
+// 只算 TDX 縣市／國道／省道這些「results」裡的來源（跟舊的 day.fails.tdx 同一批）；警廣、雪隧、國道車速、市區路況不在內。
+// 大小：只放在 st.fl（跟 st.raw、st.evh 一樣）、跟狀態同一次寫入，不增加任何 KV 寫入次數；上限見下面 FL_*。
+// 這個檔案用到共用核心的 twDay、MIN（build.mjs 會把它們放在前面）。
+
+const FL_DAYS = 8;            // 只留最近幾天
+const FL_GAP = 150 * 1000;    // 兩次失敗相隔不超過 2.5 分鐘算同一件事件（排程每分鐘一輪，容許漏一輪）
+const FL_ALL_MIN = 3;         // 「全部來源一起失敗」至少要有幾個「常抓」的來源（避免只有一兩個來源的小波動）
+const FL_CORE_P = 600;        // 「常抓」＝目前每 10 分鐘（含）以內會抓一次的 TDX 來源（每小時、每半小時才抓的不算，不然停電要等一小時才看得出來）
+const FL_ALL_RED = 20 * 60 * 1000;   // 「全部來源一起失敗」連續超過 20 分鐘 → 統計頁最上面標紅
+const FL_MAX_EV = 40;         // 每天最多留幾件事件
+const FL_MAX_T = 60;          // 每天「來源＋錯誤文字」最多幾種
+const FL_MAX_K = 20;          // 一件事件最多記幾個來源
+const FL_MAX_X = 5;           // 一件事件最多記幾種錯誤文字
+const FL_RING = 80;           // 最近幾筆原始失敗
+
+function flNew() { return { v: 1, since: 0, lm: 0, ring: [], cur: null, all: null, d: {} }; }
+function flDay(fl, day) {
+  return fl.d[day] || (fl.d[day] = { n: 0, fm: 0, ne: 0, lg: 0, ev: [], h: new Array(24).fill(0), t: {} });
+}
+// 事件持續幾分鐘（頭尾各算一分鐘）
+function flMins(e) { return Math.round((e.e - e.s) / 60000) + 1; }
+function flHour(ms) { return new Date(ms + 8 * 3600000).getUTCHours(); }
+function flTop(o, n) { return Object.keys(o).map(k => [k, o[k]]).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, n); }
+function flBump(o, k, max, other) { if (o[k] == null && Object.keys(o).length >= max) k = other; o[k] = (o[k] || 0) + 1; }
+
+// 事件結束：收進「開始那天」的事件清單（超過上限丟最舊的）
+function flClose(fl, e) {
+  const D = flDay(fl, twDay(e.s)), m = flMins(e);
+  if (m > D.lg) D.lg = m;
+  D.ev.push({ s: e.s, e: e.e, m, n: e.n, mx: e.mx, al: e.al || 0, am: e.am || 0, k: flTop(e.k, FL_MAX_K), x: flTop(e.x, FL_MAX_X) });
+  while (D.ev.length > FL_MAX_EV) D.ev.shift();
+}
+
+// 每輪呼叫一次（在這輪的結果寫進 st.src 之後）。failed＝這輪失敗的 TDX 來源 [{ k, err }]（不含警廣）
+function flRound(st, now, failed) {
+  let fl = st.fl;
+  if (!fl || fl.v !== 1 || !fl.d || typeof fl.d !== 'object' || !Array.isArray(fl.ring)) fl = st.fl = flNew();
+  if (!fl.since) fl.since = now;
+  // 「全部來源一起失敗」：常抓的 TDX 來源（至少 3 個）目前全部都是失敗。失敗的來源每分鐘重試，其他來源沒到期不抓，所以看的是「狀態」不是「這輪抓了誰」
+  const core = Object.keys(st.src || {}).filter(k => k !== 'pbs' && st.src[k] && st.src[k].p > 0 && st.src[k].p <= FL_CORE_P);
+  const allRound = failed.length > 0 && core.length >= FL_ALL_MIN && core.every(k => !st.src[k].ok);
+  // 這一段：只要有一個常抓的來源成功了就算斷了
+  if (fl.all && (!allRound || now - fl.all.e > FL_GAP)) { if (fl.cur) fl.cur.am = Math.max(fl.cur.am || 0, flMins(fl.all)); fl.all = null; }
+  if (failed.length) {
+    const day = twDay(now), D = flDay(fl, day), mn = Math.floor(now / 60000);
+    D.n += failed.length;
+    if (mn !== fl.lm) { D.fm++; fl.lm = mn; }
+    D.h[flHour(now)] += failed.length;
+    failed.forEach(f => {
+      const err = String(f.err || 'fail').slice(0, 30), key = f.k + '|' + err;
+      if (!D.t[key] && Object.keys(D.t).length >= FL_MAX_T) { const o = D.t['其他|其他'] || (D.t['其他|其他'] = [0, now, now]); o[0]++; o[2] = now; }
+      else { const o = D.t[key] || (D.t[key] = [0, now, now]); o[0]++; o[2] = now; }
+      fl.ring.push([now, f.k, err]);
+    });
+    while (fl.ring.length > FL_RING) fl.ring.shift();
+    // 事件：接著上一件，或另開一件
+    if (fl.cur && now - fl.cur.e > FL_GAP) { flClose(fl, fl.cur); fl.cur = null; }
+    if (!fl.cur) { fl.cur = { s: now, e: now, n: 0, mx: 0, al: 0, am: 0, k: {}, x: {} }; D.ne++; }
+    const c = fl.cur;
+    c.e = now; c.n += failed.length; c.mx = Math.max(c.mx, new Set(failed.map(f => f.k)).size);
+    failed.forEach(f => { flBump(c.k, f.k, FL_MAX_K, '其他'); flBump(c.x, String(f.err || 'fail').slice(0, 30), FL_MAX_X, '其他'); });
+    if (allRound) {
+      c.al++;
+      if (fl.all && now - fl.all.e <= FL_GAP) fl.all.e = now; else fl.all = { s: now, e: now };
+      c.am = Math.max(c.am || 0, flMins(fl.all));
+    }
+  } else if (fl.cur && now - fl.cur.e > FL_GAP) { flClose(fl, fl.cur); fl.cur = null; }
+  // 只留最近幾天
+  Object.keys(fl.d).sort().slice(0, -FL_DAYS).forEach(d => { delete fl.d[d]; });
+}
+
+// 錯誤文字 → 白話類型（顯示用；存的是原文，之後要調整分類不用動資料）
+function flKind(err) {
+  const s = String(err || '');
+  if (/wait$/i.test(s)) return 'Token 等待期（沒送出）';
+  if (/^token/i.test(s)) return 'Token 失敗';
+  const m = s.match(/^tdx (\d{3})/i);
+  if (m) return 'HTTP ' + m[1];
+  if (/abort|timeout|timed out/i.test(s)) return '逾時';
+  if (/connection|network|fetch failed|reset|refused|closed|dns|socket/i.test(s)) return '連線中斷';
+  if (/json|unexpected|syntax/i.test(s)) return '回應格式錯誤';
+  return '其他';
+}
+
+// 統計頁用：目前「全部來源一起失敗」連續幾分鐘（沒有、或已經結束就是 0）。asOf＝Worker 最後一輪的時間
+function flAllMinutes(fl, asOf) {
+  if (!fl || !fl.all || asOf - fl.all.e > FL_GAP) return 0;
+  return flMins(fl.all);
+}
+function flAllRed(fl, asOf) { return !!(fl && fl.all && asOf - fl.all.e <= FL_GAP && fl.all.e - fl.all.s >= FL_ALL_RED); }
+
 // ===== 程式內限速＋統計頁密碼鎖定（relay/lib/ratelimit.js，2026-11-25）=====
 // 為什麼在程式裡做：realway.com.tw 的 DNS 在 GoDaddy，Cloudflare 帳號沒有 Zone，後台的速率限制規則設不了（決定不搬網域）。
 // 注意：被擋的請求還是算 1 次 Pages Functions 請求（程式已經被叫醒了）；這裡省的是後面的 KV 讀寫、熱區待查清單、OSM 每日額度。
@@ -1125,13 +1223,76 @@ function evHtml(snap) {
   return h + '</table><p class="muted">每天欄位：全部（事故類）。</p>';
 }
 
+// ---------- TDX 來源失敗事件（12/8 起；紀錄在 st.fl，見 relay/lib/fail_log.js）----------
+const mdHm = ms => ms ? twDay(ms).slice(5) + ' ' + twHm(ms) : '—';
+const errLine = (x, n) => esc(flKind(x)) + '（' + esc(x) + '）×' + n;
+// 全部 TDX 來源連續失敗超過 20 分鐘：最上面標紅（只是顯示，不寄信）
+function flBanner(snap) {
+  const fl = snap.fl;
+  if (!fl || !flAllRed(fl, snap.at)) return '';
+  return '<div style="border:2px solid #c00;background:#fee;color:#900;padding:8px 12px;margin:8px 0;font-weight:700">🔴 全部 TDX 來源已連續失敗 ' + flMins(fl.all) + ' 分鐘（' + mdHm(fl.all.s) + ' 起，到最後一輪 ' + twHm(fl.all.e) + '）。詳見下面「TDX 來源失敗事件」。</div>';
+}
+// 「每天」那一欄：有事件紀錄的日子（新版 Worker 部署之後）用事件算；之前的日子照舊顯示每輪累計
+function flDayCell(fl, day, oldN) {
+  if (!fl || !fl.since || day < twDay(fl.since)) return 'TDX ' + oldN + ' 次<span class="muted">（舊算法，這天沒有事件紀錄）</span>';
+  const D = (fl.d && fl.d[day]) || { ne: 0, fm: 0, lg: 0 }, open = fl.cur && twDay(fl.cur.s) === day ? flMins(fl.cur) : 0;
+  const from = twDay(fl.since) === day ? '<span class="muted">（' + twHm(fl.since) + ' 起才有紀錄）</span>' : '';
+  return 'TDX <b>' + D.ne + '</b> 件・' + D.fm + ' 分・最長 ' + Math.max(D.lg || 0, open) + ' 分' + (open ? '（進行中）' : '') + from + (oldN ? '<span class="muted">（每分鐘重試各加 1 的舊算法：' + oldN + ' 次）</span>' : '');
+}
+function flHtml(snap, now) {
+  const fl = snap.fl;
+  let h = '<h2>TDX 來源失敗事件</h2><p class="muted">「事件」＝只要有 TDX 來源失敗，連續失敗（中間沒有一整輪都成功、相隔不超過 2.5 分鐘）算同一件，不管重試幾次。失敗的來源每分鐘都會重試，所以「失敗次數（含重試）」會比「失敗分鐘數」大很多倍。' +
+    '「全部一起失敗」＝每 10 分鐘（含）以內會抓一次的 TDX 來源（至少 3 個）目前全部都是失敗；連續超過 20 分鐘，最上面會標紅。這裡只算 TDX 縣市事件、國道、省道（跟舊的「來源失敗次數」同一批），不含警廣、雪隧、國道車速、市區路況。</p>';
+  if (!fl || !fl.since) return h + '<p class="muted">還沒有紀錄：新版 Worker 部署後才開始記。</p>';
+  const days = Object.keys(fl.d || {}).sort().reverse();
+  const open = fl.cur;
+  h += '<p>從 <b>' + mdHm(fl.since) + '</b> 開始記錄。目前：' + (open && snap.at - open.e <= 150000 ? '<span class="bad">失敗中（事件 ' + mdHm(open.s) + ' 起，' + flMins(open) + ' 分鐘）</span>' : '<span class="ok">沒有進行中的事件</span>') + '</p>';
+  // 事件清單：進行中的＋各天收進來的，新的在前，最多 15 件
+  const evs = [];
+  if (open) evs.push(Object.assign({ open: true }, open, { m: flMins(open), k: Object.keys(open.k || {}).map(k => [k, open.k[k]]), x: Object.keys(open.x || {}).map(k => [k, open.x[k]]).sort((a, b) => b[1] - a[1]) }));
+  days.forEach(d => (fl.d[d].ev || []).forEach(e => evs.push(e)));
+  evs.sort((a, b) => b.s - a.s);
+  if (evs.length) {
+    h += '<table><tr><th>開始</th><th>結束</th><th>持續（分）</th><th>失敗次數（含重試）</th><th>受影響來源</th><th>全部一起失敗（最長連續分）</th><th>錯誤（原文）</th></tr>';
+    evs.slice(0, 15).forEach(e => {
+      const names = (e.k || []).map(x => esc(SRC_NAMES[x[0]] || x[0]));
+      h += '<tr><td>' + mdHm(e.s) + '</td><td>' + (e.open ? '<span class="bad">進行中</span>' : twHm(e.e)) + '</td><td>' + e.m + '</td><td>' + e.n + '</td><td>' + (e.k || []).length + ' 個：' + names.slice(0, 6).join('、') + (names.length > 6 ? '…' : '') + '</td><td>' + (e.am ? '<b>' + e.am + '</b>' : '—') + '</td><td>' + ((e.x || []).map(x => errLine(x[0], x[1])).join('<br>') || '—') + '</td></tr>';
+    });
+    h += '</table>';
+    if (evs.length > 15) h += '<p class="muted">只列最近 15 件（共 ' + evs.length + ' 件）。</p>';
+  } else h += '<p class="muted">到目前為止沒有失敗事件。</p>';
+  // 每小時失敗次數（含重試）：看是不是集中在某個整點、06:30 切時段
+  if (days.length) {
+    h += '<div style="overflow-x:auto"><table style="font-size:11px;min-width:640px"><tr><th>每小時失敗次數（含重試）</th>' + Array.from({ length: 24 }, (_, i) => '<th style="padding:2px 3px">' + i + '</th>').join('') + '</tr>';
+    days.slice(0, 4).forEach(d => { h += '<tr><td>' + d + '</td>' + fl.d[d].h.map(n => '<td style="padding:2px 3px;text-align:right' + (n ? ';font-weight:700' : ';color:#999') + '">' + n + '</td>').join('') + '</tr>'; });
+    h += '</table></div>';
+    // 來源＋錯誤文字（最近兩天）
+    days.slice(0, 2).forEach(d => {
+      const rows = Object.keys(fl.d[d].t || {}).map(k => [k, fl.d[d].t[k]]).sort((a, b) => b[1][0] - a[1][0]).slice(0, 20);
+      if (!rows.length) return;
+      h += '<table><tr><th>' + d + ' 來源</th><th>類型</th><th>錯誤（原文）</th><th>次數</th><th>第一次</th><th>最後一次</th></tr>';
+      rows.forEach(r => { const i = r[0].indexOf('|'), src = r[0].slice(0, i), err = r[0].slice(i + 1); h += '<tr><td>' + esc(SRC_NAMES[src] || src) + '</td><td>' + esc(flKind(err)) + '</td><td>' + esc(err) + '</td><td>' + r[1][0] + '</td><td>' + twHm(r[1][1]) + '</td><td>' + twHm(r[1][2]) + '</td></tr>'; });
+      h += '</table>';
+    });
+  }
+  // 最近原始失敗
+  if ((fl.ring || []).length) {
+    h += '<table><tr><th>最近 ' + Math.min(20, fl.ring.length) + ' 筆原始失敗</th><th>來源</th><th>錯誤（原文）</th></tr>';
+    fl.ring.slice(-20).reverse().forEach(r => { h += '<tr><td>' + mdHm(r[0]) + '</td><td>' + esc(SRC_NAMES[r[1]] || r[1]) + '</td><td>' + esc(r[2]) + '</td></tr>'; });
+    h += '</table>';
+  }
+  return h;
+}
+
 function page(snap, now, geo) {
+
   const sim = snap.sim || {}, days = sim.days || {}, keys = Object.keys(days).sort().reverse();
   let h = '<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>路況提醒統計</title>' +
     '<style>body{font:15px/1.6 system-ui,sans-serif;margin:0 auto;max-width:760px;padding:12px 16px;color:#222;background:#fff}h1{font-size:20px}h2{font-size:17px;margin-top:22px;border-bottom:1px solid #ddd}' +
     'table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid #ddd;padding:4px 6px;text-align:left;vertical-align:top}.bad{color:#c00;font-weight:700}.ok{color:#080}.bar{display:inline-block;background:#e67e22;height:10px}.muted{color:#777;font-size:13px}' +
     '@media(prefers-color-scheme:dark){body{background:#111;color:#eee}td,th{border-color:#444}.muted{color:#aaa}}</style></head><body>';
   h += '<h1>🚦 路況提醒・只記錄不推播</h1>';
+  h += flBanner(snap);
   h += '<p class="muted">模擬一位台北＋新北都勾、一直在上班的司機：照定案規則「如果現在推會推什麼」。<b>沒有推給任何人。</b>時間都是台灣時間。</p>';
   h += '<h2>Worker 狀態</h2><p>最後一次執行：<b>' + twHm(snap.at) + '</b>（' + ago(snap.at, now) + '）' + (now - snap.at > 10 * 60000 ? ' <span class="bad">超過 10 分鐘沒跑，請檢查 Worker 排程</span>' : ' <span class="ok">正常</span>') +
     '　由' + (snap.last ? (snap.last.by === 'app' ? '「有人打開 App」備援' : '排程') + '跑' + (snap.last.colo ? '，機房 <b>' + esc(snap.last.colo) + '</b>' : '') : '—') +
@@ -1145,12 +1306,13 @@ function page(snap, now, geo) {
   if (!snap.tdxOn) h += '<tr><td colspan="6" class="bad">' + (snap.mode && snap.mode !== 'nokey' ? 'TDX 目前沒抓：' + (MODE_NAMES[snap.mode] || '') : 'Worker 沒有設定 TDX 金鑰，只抓警廣') + '</td></tr>';
   h += '</table>';
   h += hxHtml(snap.hx, now) + fwHtml(snap.fw, now);
+  if (snap.v === 2) h += flHtml(snap, now);
   if (snap.v === 2) h += cityHtml(snap) + tdxHtml(snap) + rawHtml(snap) + evHtml(snap) + ubHtml(snap);
 
-  h += '<h2>每天</h2><table><tr><th>日期</th><th>會推幾批</th><th>候選件數</th><th>最密集 10 分鐘</th><th>重複件（警廣＋TDX 同一件）</th><th>推了之後被排除（1 小時內）</th><th>來源失敗次數</th><th>排程／App 備援 跑幾輪</th></tr>';
+  h += '<h2>每天</h2><table><tr><th>日期</th><th>會推幾批</th><th>候選件數</th><th>最密集 10 分鐘</th><th>重複件（警廣＋TDX 同一件）</th><th>推了之後被排除（1 小時內）</th><th>來源失敗（警廣次數・TDX 事件／失敗分鐘／最長連續）</th><th>排程／App 備援 跑幾輪</th></tr>';
   keys.forEach(k => {
     const d = days[k];
-    h += '<tr><td>' + k + '</td><td><b>' + d.batches + '</b></td><td>' + d.cand.length + '</td><td>' + d.peak.n + (d.peak.n ? '（' + twHm(d.peak.at) + ' 起）' : '') + '</td><td>' + d.dups + '</td><td>' + d.cleared + '（' + d.cleared60 + '）</td><td>警廣 ' + d.fails.pbs + '・TDX ' + d.fails.tdx + '</td><td>' + (d.by ? d.by.cron + '／' + d.by.app : '—') + '</td></tr>';
+    h += '<tr><td>' + k + '</td><td><b>' + d.batches + '</b></td><td>' + d.cand.length + '</td><td>' + d.peak.n + (d.peak.n ? '（' + twHm(d.peak.at) + ' 起）' : '') + '</td><td>' + d.dups + '</td><td>' + d.cleared + '（' + d.cleared60 + '）</td><td>警廣 ' + d.fails.pbs + '・' + flDayCell(snap.fl, k, d.fails.tdx) + '</td><td>' + (d.by ? d.by.cron + '／' + d.by.app : '—') + '</td></tr>';
   });
   h += '</table>';
 
@@ -1205,7 +1367,7 @@ export async function onRequest(context) {
     const src = {};
     for (const k in snap.src) { const s = snap.src[k]; src[k] = { ok: s.ok, at: s.at, okAt: s.okAt, err: s.err, fails: s.fails, p: s.p || null, n: s.items ? s.items.length : 0 }; }
     const tdx = snap.tdx ? { mon: snap.tdx.mon, points: +tdxPoints(snap.tdx).toFixed(2), today: +tdxPoints(snap.tdx.day).toFixed(2), calls: snap.tdx.calls, bytes: snap.tdx.bytes, est: snap.tdx.est || 0, day: snap.tdx.day || null, ep: snap.tdx.ep, prev: snap.tdx.prev || null, raw: snap.raw || null } : null;
-    return new Response(JSON.stringify({ v: snap.v, at: snap.at, last: snap.last || null, runs: snap.runs, writes: snap.w, tdxOn: snap.tdxOn, mode: snap.mode || null, budget: snap.budget || null, tdx, src, hx: snap.hx || null, fw: snap.fw ? { ok: snap.fw.ok, at: snap.fw.at, okAt: snap.fw.okAt, err: snap.fw.err, n: snap.fw.n, unk: snap.fw.unk, slow: ((snap.fw.d && snap.fw.d.items) || []).length } : null, days: (snap.sim && snap.sim.days) || {}, evh: snap.evh ? { since: snap.evh.since, d: snap.evh.d } : null, ub: snap.ub || null, geo }), { status: 200, headers: Object.assign({ 'Content-Type': 'application/json; charset=utf-8' }, HEAD) });
+    return new Response(JSON.stringify({ v: snap.v, at: snap.at, last: snap.last || null, runs: snap.runs, writes: snap.w, tdxOn: snap.tdxOn, mode: snap.mode || null, budget: snap.budget || null, tdx, src, hx: snap.hx || null, fw: snap.fw ? { ok: snap.fw.ok, at: snap.fw.at, okAt: snap.fw.okAt, err: snap.fw.err, n: snap.fw.n, unk: snap.fw.unk, slow: ((snap.fw.d && snap.fw.d.items) || []).length } : null, days: (snap.sim && snap.sim.days) || {}, evh: snap.evh ? { since: snap.evh.since, d: snap.evh.d } : null, fl: snap.fl || null, ub: snap.ub || null, geo }), { status: 200, headers: Object.assign({ 'Content-Type': 'application/json; charset=utf-8' }, HEAD) });
   }
   return new Response(page(snap, now, geo), { status: 200, headers: Object.assign({ 'Content-Type': 'text/html; charset=utf-8' }, HEAD) });
 }
