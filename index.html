@@ -21,6 +21,9 @@
   unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 </style>
 <style>
+/* iOS only sends click to non-button elements that look clickable (12/09) */
+[data-act],[role=button]{cursor:pointer}
+input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=range]),select,textarea{font-size:16px}   /* below 16px iOS zooms the page in when a field is tapped */
 :root{
   --num-font:'Space Grotesk',system-ui,-apple-system,'PingFang TC','Noto Sans CJK TC','Microsoft JhengHei',sans-serif;
   --bg:#F3F0E8;
@@ -202,7 +205,7 @@ html:not(.wide-ui) .bottom-nav{zoom:var(--nav-zoom, 1)}
 .daily-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .daily-row .l{font-size:13px;font-weight:700;color:var(--text-muted)}
 .km-input{
-  width:100px;text-align:right;font-family:var(--num-font);font-weight:700;font-size:15px;
+  width:100px;text-align:right;font-family:var(--num-font);font-weight:700;font-size:16px;
   background:var(--surface-sunken);border:1px solid var(--border);border-radius:10px;padding:7px 9px;color:var(--text)
 }
 .shift-btn{
@@ -360,7 +363,7 @@ html.ios-vp,html.ios-vp body{overscroll-behavior:none}
 .form-row label{display:block;font-size:12.5px;font-weight:700;color:var(--text-muted);margin-bottom:6px}
 .form-row input, .form-row select{
   width:100%;background:var(--surface-sunken);border:1px solid var(--border);border-radius:11px;
-  padding:11px 12px;font-size:15px;color:var(--text);font-family:inherit;
+  padding:11px 12px;font-size:16px;color:var(--text);font-family:inherit;
 }
 .form-row input.num-input{font-family:var(--num-font);font-weight:700}
 .form-grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -3945,7 +3948,7 @@ function payoutPlatforms(){
   return allPlatforms().filter(function(p){ return !p.hidden && !platformDef(p.key).tipOnly && p.key!=='reservation'; });
 }
 function poSelect(id, options, current){
-  return '<select id="'+id+'" style="width:100%;background:var(--surface-sunken);border:1px solid var(--border);border-radius:9px;padding:8px;color:var(--text);font-family:inherit;font-size:13px">'+
+  return '<select id="'+id+'" style="width:100%;background:var(--surface-sunken);border:1px solid var(--border);border-radius:9px;padding:8px;color:var(--text);font-family:inherit;font-size:16px">'+
     options.map(function(o){ return '<option value="'+o[0]+'"'+(String(current)===String(o[0])?' selected':'')+'>'+o[1]+'</option>'; }).join('')+'</select>';
 }
 function openPayoutSettingsModal(){
@@ -3960,18 +3963,18 @@ function openPayoutSettingsModal(){
     h += '<div><label style="font-size:11px">收款方式</label>'+(hasPay?'<div style="font-size:12.5px;padding:9px 0;color:var(--text-muted)">依每筆付款方式</div>':poSelect('f-po-collect-'+p.key, [['cash','現金(自己收)'],['platform','平台撥款']], cfg.collect))+'</div>';
     h += '<div><label style="font-size:11px">撥款時間</label>'+poSelect('f-po-schedule-'+p.key, [['none','不用撥款'],['weekly','每週固定一天'],['tplus','趟次日後N個工作天'],['map','依星期對照'],['unset','還不確定']], cfg.schedule)+'</div>';
     h += '<div><label style="font-size:11px">每週撥款日</label>'+poSelect('f-po-weekday-'+p.key, WEEKDAY_NAMES.map(function(n,i){ return [i+1,'週'+n]; }), cfg.weekday)+'</div>';
-    h += '<div><label style="font-size:11px">N個工作天(六日、國定假日順延)</label><input id="f-po-days-'+p.key+'" type="number" min="0" step="1" inputmode="numeric" value="'+cfg.days+'" style="width:100%;box-sizing:border-box;background:var(--surface-sunken);border:1px solid var(--border);border-radius:9px;padding:8px;color:var(--text);font-family:inherit;font-size:13px"></div>';
+    h += '<div><label style="font-size:11px">N個工作天(六日、國定假日順延)</label><input id="f-po-days-'+p.key+'" type="number" min="0" step="1" inputmode="numeric" value="'+cfg.days+'" style="width:100%;box-sizing:border-box;background:var(--surface-sunken);border:1px solid var(--border);border-radius:9px;padding:8px;color:var(--text);font-family:inherit;font-size:16px"></div>';
     h += '</div>';
     h += payMapHtml(p.key, cfg);
     if(hasPay) h += '<label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text-muted);margin-top:8px"><input type="checkbox" id="f-po-cashfee-'+p.key+'"'+(cfg.cashFeeFromPayout?' checked':'')+'>現金單的手續費從撥款扣(不勾 = 另外繳,例如儲值金扣款)</label>';
-    h += '<div style="margin-top:8px"><label style="font-size:11px">匯入哪個帳戶(選填,只填銀行名稱,不要填帳號)</label><input id="f-po-bank-'+p.key+'" type="text" maxlength="16" placeholder="例如:國泰世華、郵局" value="'+esc(cfg.bank||'')+'" style="width:100%;box-sizing:border-box;background:var(--surface-sunken);border:1px solid var(--border);border-radius:9px;padding:8px;color:var(--text);font-family:inherit;font-size:13px"></div>';
+    h += '<div style="margin-top:8px"><label style="font-size:11px">匯入哪個帳戶(選填,只填銀行名稱,不要填帳號)</label><input id="f-po-bank-'+p.key+'" type="text" maxlength="16" placeholder="例如:國泰世華、郵局" value="'+esc(cfg.bank||'')+'" style="width:100%;box-sizing:border-box;background:var(--surface-sunken);border:1px solid var(--border);border-radius:9px;padding:8px;color:var(--text);font-family:inherit;font-size:16px"></div>';
     if(p.key==='metro'){
       var mw = state.metroWallet || {};
       h += '<div style="margin-top:8px;padding:8px 10px;background:var(--surface-sunken);border-radius:9px">'+
         '<label style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700"><input type="checkbox" id="f-mw-on"'+(mw.on?' checked':'')+'>👛 大都會用司機錢包(推算餘額、低於 500 提醒)</label>'+
         '<div style="font-size:11.5px;color:var(--text-muted);margin:4px 0 6px;line-height:1.5">打開後,現金單手續費改成從錢包扣;刷卡車資撥款時,錢包低於安全水位會先補到「水位+200」,剩下的才匯到銀行。</div>'+
-        '<div class="form-grid2"><div><label style="font-size:11px">安全水位</label><input id="f-mw-level" type="number" min="0" step="1" inputmode="numeric" value="'+(mw.level!=null?mw.level:1200)+'" style="width:100%;box-sizing:border-box;background:var(--surface);border:1px solid var(--border);border-radius:9px;padding:8px;color:var(--text);font-family:inherit;font-size:13px"></div>'+
-        '<div><label style="font-size:11px">每月行政費(月初扣)</label><input id="f-mw-admin" type="number" min="0" step="1" inputmode="numeric" value="'+(mw.admin!=null?mw.admin:100)+'" style="width:100%;box-sizing:border-box;background:var(--surface);border:1px solid var(--border);border-radius:9px;padding:8px;color:var(--text);font-family:inherit;font-size:13px"></div></div>'+
+        '<div class="form-grid2"><div><label style="font-size:11px">安全水位</label><input id="f-mw-level" type="number" min="0" step="1" inputmode="numeric" value="'+(mw.level!=null?mw.level:1200)+'" style="width:100%;box-sizing:border-box;background:var(--surface);border:1px solid var(--border);border-radius:9px;padding:8px;color:var(--text);font-family:inherit;font-size:16px"></div>'+
+        '<div><label style="font-size:11px">每月行政費(月初扣)</label><input id="f-mw-admin" type="number" min="0" step="1" inputmode="numeric" value="'+(mw.admin!=null?mw.admin:100)+'" style="width:100%;box-sizing:border-box;background:var(--surface);border:1px solid var(--border);border-radius:9px;padding:8px;color:var(--text);font-family:inherit;font-size:16px"></div></div>'+
         '<div style="font-size:11px;color:var(--text-muted);margin-top:4px;line-height:1.5">行政費請另外在「固定成本」記一筆,這裡只用來推算錢包。錢包餘額在撥款頁輸入。</div></div>';
     }
     h += '</div>';
@@ -4825,7 +4828,7 @@ function renderEntry(){
   var platformTotals = {};
   todayRecs.forEach(function(r){ platformTotals[r.platform]=(platformTotals[r.platform]||0)+computeNetRevenue(r)+(+r.tip||0); });
 
-  var h = moveNoticeHtml() + saveFailBannerHtml() + inAppWarningHtml() + (inAppBrowser() ? '' : tabWarningHtml()) + backupReminderHtml() + cloudConflictHtml() + cloudStaleHtml() + startCardHtml() + metroWalletHomeHtml() + vehHomeHtml() + summaryHomeHtml() + fontAskHtml() + cutCrossHintHtml() + uberCutHintHtml() + dayFixHomeHtml();
+  var h = moveNoticeHtml() + saveFailBannerHtml() + inAppWarningHtml() + (inAppBrowser() ? '' : tabWarningHtml()) + backupReminderHtml() + cloudConflictHtml() + cloudStaleHtml() + txNoticeHtml() + startCardHtml() + metroWalletHomeHtml() + vehHomeHtml() + summaryHomeHtml() + fontAskHtml() + cutCrossHintHtml() + uberCutHintHtml() + dayFixHomeHtml();
   if(state.syncUrl && cloudAuthStatus==='bad'){
     h += '<div class="card" style="border-color:var(--expense);margin-bottom:12px;padding:12px 14px;font-size:12.5px;line-height:1.6"><b style="color:var(--expense)">⚠️ 雲端密碼不對,資料沒有同步到雲端</b><br>手機裡的帳都還在。請到右上角設定確認「雲端密碼」,改好後會自動補送。</div>';
   }
@@ -9711,6 +9714,86 @@ function moveDone(){
   renderAll();
 }
 function moveUndo(){ try{ localStorage.removeItem(MOVED_KEY); }catch(e){} renderAll(); }
+/* 北北基新運價提醒 (12/09): 北北基計程車新運價 4/1 起程 100 元、夜間加成 30 元,春節加成 2/1–2/10 每趟 50 元。App 不算跳表,
+   這裡只是首頁一張文字提醒卡,分階段、各自已讀、日期到才顯示、過期自動消失(前後各一則都沒有也不出錯)。
+   ①首次公告(到 4/1 零時前) ②1/25 起春節前 ③春節 2/1–2/10、新運價 4/1–4/7 ④3/25 起 4/1 前。
+   同一天最多一則:按「知道了」時記下當天(台灣日曆日),當天不再出現別的;沒按的隔天仍是同一則。多則同時成立時 ③>④>②>①。
+   「我不在這三市營業,不再提醒」一次關掉全部階段。做完首次設定(state.onboarded)或帳本裡已有收入／支出紀錄才顯示(舊帳本沒有 onboarded 記號,不能因此看不到);上班中也顯示。
+   時間一律用台灣時間 UTC+8 的毫秒時間點(Date.UTC,台灣零時＝前一天 UTC 16:00),不看手機時區、不用營業日。
+   已讀存在 state.txNotice = {seen:{id:毫秒}, day:'YYYY-MM-DD', off:1};它屬於這支手機(DEVICE_KEYS):備份檔不帶,還原不蓋掉這支手機自己的。
+   畫面重畫時只讀不寫,按鈕才存檔。不推播、不新增網路請求。 */
+var TX_NOTICES = [
+  {id:'tx3a', pri:1, from:Date.UTC(2027,0,31,16), to:Date.UTC(2027,1,10,16), title:'春節加成從 2/1 起每趟 50 元',
+   sum:'從 2/1 起到 2/10 為止,每趟依跳表另加 50 元(不按春節加成鍵、不再加收原本的 30 元);2/11 零時恢復原規定。日間起程仍是 85 元。'},
+  {id:'tx3b', pri:1, from:Date.UTC(2027,2,31,16), to:Date.UTC(2027,3,7,16), title:'新運價從 4/1 起實施',
+   sum:'從 4/1 起,起程 1.25 公里 100 元;夜間 23:00 至翌日 06:00 每趟加收 30 元(夜間起程 130 元)。還沒改完計費表的車仍按計費表收費。'},
+  {id:'tx4', pri:2, from:Date.UTC(2027,2,24,16), to:Date.UTC(2027,2,31,16), title:'新運價 4/1 零時起實施',
+   sum:'起程 1.25 公里 100 元、夜間加成 30 元(夜間起程 130 元)。還沒改完計費表的車仍按計費表(112 年核定舊運價)收費,切勿超收。'},
+  {id:'tx2', pri:3, from:Date.UTC(2027,0,24,16), to:Date.UTC(2027,0,31,16), title:'春節加成調整(2/1 起)',
+   sum:'從 2/1(一)零時起到 2/10(三)24 時共 10 天,每趟依跳表另加 50 元,不按春節加成鍵,也不再加收原本的 30 元。日間起程仍是 85 元。'},
+  {id:'tx1', pri:4, from:0, to:Date.UTC(2027,2,31,16), title:'北北基計程車新運價公告',
+   sum:'4/1 起程由 85 元調為 100 元、夜間加成由 20 元調為 30 元;2/1 到 2/10 春節加成每趟 50 元。到臺北市、新北市、基隆市營業的司機請留意。'}
+];
+// 完整說明(常駐說明頁、設定、卡片的「看完整說明」都用這份;一行一段)
+var TX_FULL = [
+  '到臺北市、新北市、基隆市營業的司機請留意:北北基計程車運價有兩次調整。',
+  '【新運價・從 4/1(四)零時起】起程 1.25 公里由 85 元調為 100 元;續程每 200 公尺 5 元、延滯(時速 5 公里以下)每 60 秒 5 元,都不變。',
+  '【夜間加成・從 4/1 起】23:00 至翌日 06:00,每趟加收由 20 元調為 30 元,夜間起程 130 元;跨過夜間時段的,統一以「上車時間」為準。',
+  '【春節加成・2/1(一)零時至 2/10(三)24 時,共 10 天】每趟由 30 元調為 50 元,依當時跳表車資另外加收 50 元(日間起程仍是 85 元),不按春節加成鍵,也不再加收原本的 30 元;2/11(四)零時恢復原規定。',
+  '颱風豪雨假加價:審定不採行。',
+  '4/1 前還沒改完計費表的計程車,仍按計費表(112 年核定舊運價)收費,切勿向乘客超收車資。',
+  '差額:日間起程 +15 元;夜間起程 105 → 130 元(+25 元);春節加成 +20 元。',
+  '來源:臺北市公共運輸處、基隆市交通處新聞稿(2026/12/08 公告)。以實際計費表為準。'
+];
+// 讀 state.txNotice,壞掉的格式一律當成沒讀過(不改 state)
+function txState(){
+  var s = state.txNotice, o = {seen:{}, day:'', off:0};
+  if(s && typeof s==='object' && !Array.isArray(s)){
+    if(s.seen && typeof s.seen==='object' && !Array.isArray(s.seen)) Object.keys(s.seen).forEach(function(k){ if(+s.seen[k]>0) o.seen[k] = +s.seen[k]; });
+    if(typeof s.day==='string') o.day = s.day;
+    if(s.off===1) o.off = 1;
+  }
+  return o;
+}
+// 台灣日曆日(不看手機時區):毫秒 + 8 小時,再取 UTC 的年月日
+function txDay(ms){ var d = new Date(ms + 8*3600000); return d.getUTCFullYear()+'-'+pad(d.getUTCMonth()+1)+'-'+pad(d.getUTCDate()); }
+// 現在要顯示哪一則(沒有就 null);只讀不寫
+function txPick(now){
+  if(!(state.onboarded || hasMeaningfulData()) || ledgerTooNew) return null;
+  var st = txState(); if(st.off || st.day===txDay(now)) return null;
+  var best = null;
+  TX_NOTICES.forEach(function(n){ if(now>=n.from && now<n.to && !st.seen[n.id] && (!best || n.pri<best.pri)) best = n; });
+  return best;
+}
+function txNoticeHtml(){
+  var n = txPick(Date.now()); if(!n) return '';
+  var b = 'flex:1 1 40%;min-height:44px;padding:9px 6px;border-radius:10px;border:1px solid var(--border);background:var(--surface-sunken);color:var(--text);font-weight:700;font-size:13px;cursor:pointer;font-family:inherit';
+  return '<div class="card" id="txNotice" data-tx="'+n.id+'" role="region" aria-label="北北基計程車新運價提醒" style="border-color:var(--accent);margin-bottom:12px;padding:12px 14px">'+
+    '<div style="font-size:14px;font-weight:700;margin-bottom:6px">🚕 '+esc(n.title)+'</div>'+
+    '<div style="font-size:12.5px;color:var(--text-muted);line-height:1.6;margin-bottom:10px">'+esc(n.sum)+'</div>'+
+    '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" data-act="tx-ok:'+n.id+'" style="'+b+';border-color:var(--accent-strong);background:var(--accent-soft)">知道了</button>'+
+    '<button type="button" data-act="tx-more:'+n.id+'" style="'+b+'">看完整說明</button></div>'+
+    '<div style="margin-top:4px"><button type="button" data-act="tx-off" style="background:none;border:0;min-height:44px;padding:0 2px;font:inherit;font-size:12px;color:var(--text-muted);text-decoration:underline;cursor:pointer;text-align:left">我不在這三市營業,不再提醒</button></div></div>';
+}
+function txMark(id){
+  if(!TX_NOTICES.some(function(n){ return n.id===id; })) return;
+  var st = txState(), now = Date.now(); st.seen[id] = now; st.day = txDay(now); state.txNotice = st;
+  saveQuiet(); renderAll();
+}
+function txOff(){
+  if(!confirm('不在臺北市、新北市、基隆市營業?\n\n按確定後,這幾則新運價提醒都不再出現。要看內容隨時可以到 ⚙️「功能說明」→「北北基運價調整」。')) return;
+  var st = txState(); st.off = 1; state.txNotice = st;
+  saveQuiet(); renderAll(); showToast('好的,不再提醒;內容在 ⚙️「功能說明」可以看');
+}
+function openTxModal(){
+  var h = '<div class="modal-title">🚕 北北基計程車新運價<button class="close" data-act="close-modal">'+ICON_CLOSE+'</button></div>';
+  h += '<div style="font-size:13px;line-height:1.75">'+TX_FULL.map(function(t, i){
+    return '<p style="margin:0 0 8px'+(i===TX_FULL.length-1 ? ';font-size:11.5px;color:var(--text-muted)' : '')+'">'+esc(t)+'</p>';
+  }).join('')+'</div>';
+  h += '<div class="btn-row" style="margin-top:12px"><button class="btn btn-primary" data-act="close-modal">關閉</button></div>';
+  openModal(h);
+}
+/* 北北基新運價提醒結束 */
 function backupReminderHtml(){
   if(!backupReminderDue()) return '';
   var days = state.lastExportAt ? Math.floor((Date.now()-state.lastExportAt)/86400000) : null;
@@ -11485,6 +11568,12 @@ var HELP = [
     ['記帳首頁排列', '⚙️「記帳首頁與功能」→「記帳首頁排列」:用 ▲▼ 調整記帳頁每一塊的順序(例如把平台按鈕放到最上面),取消勾選就不顯示;排亂了按「恢復預設排列」。'],
     ['字體大小', '⚙️「字體大小」選標準 / 大 / 特大 / 超大,字、圖示、按鈕一起放大,點了馬上換。看不清楚、有老花眼的可以調大。'],
     ['隱私', '帳只存在你的手機。不具名使用統計可以在 ⚙️ 取消;完整隱私權政策在「關於跑車人生」。']
+  ]],
+  ['北北基運價調整', [
+    ['新運價(4/1 零時起)', '臺北市、新北市、基隆市計程車運價 4/1(四)零時起:起程 1.25 公里由 85 元調為 100 元;續程每 200 公尺 5 元、延滯每 60 秒 5 元不變。夜間(23:00 至翌日 06:00)每趟加收由 20 元調為 30 元,夜間起程 130 元,跨過夜間時段以「上車時間」為準。颱風豪雨假加價審定不採行。'],
+    ['春節加成(2/1～2/10)', '春節加成每趟由 30 元調為 50 元:2/1(一)零時至 2/10(三)24 時共 10 天,依當時跳表車資另外加收 50 元(日間起程仍是 85 元),不按春節加成鍵,也不再加收原本的 30 元;2/11(四)零時恢復原規定。'],
+    ['還沒改計費表的計程車', '4/1 前還沒改完計費表的計程車,仍按計費表(112 年核定舊運價)收費,切勿向乘客超收車資。以實際計費表為準。'],
+    ['完整說明與來源', '⚙️ 設定最上面的「北北基運價調整」可以隨時看完整說明。來源:臺北市公共運輸處、基隆市交通處新聞稿(2026/12/08 公告)。記帳本只是提醒,不會幫你算跳表車資。']
   ]]
 ];
 // while 推播 is not live (the normal app, PUSH_LIVE false): the same lines without 重大路況通知 (B3-04)
@@ -11501,7 +11590,7 @@ function helpItemHtml(it){
 }
 function openHelp(q){
   var h = '<div class="modal-title">📖 功能說明<button class="close" data-act="close-modal">'+ICON_CLOSE+'</button></div>';
-  h += '<input id="f-help-q" type="search" placeholder="搜尋功能,例如:撥款、優惠券、補登" value="'+esc(q||'')+'" style="width:100%;box-sizing:border-box;margin-bottom:8px;padding:10px 12px;font-size:14px;border:1px solid var(--border);border-radius:10px;background:var(--surface-sunken);color:var(--text)">';
+  h += '<input id="f-help-q" type="search" placeholder="搜尋功能,例如:撥款、優惠券、補登" value="'+esc(q||'')+'" style="width:100%;box-sizing:border-box;margin-bottom:8px;padding:10px 12px;font-size:16px;border:1px solid var(--border);border-radius:10px;background:var(--surface-sunken);color:var(--text)">';
   HELP.forEach(function(sec){
     h += '<div class="help-sec"><div style="font-size:12px;font-weight:700;color:var(--accent);margin:12px 0 2px">'+esc(sec[0])+'</div>'+sec[1].map(helpItemHtml).join('')+'</div>';
   });
@@ -12734,6 +12823,7 @@ function openSettingsModal(){
   var fr = state.feeRules;
   var h = '<div class="modal-title">設定<button class="close" data-act="close-modal">'+ICON_CLOSE+'</button></div>';
   h += '<div class="btn-row" style="margin-bottom:12px"><button class="btn" data-act="open-help">📖 功能說明:每個功能在哪裡、怎麼用</button></div>';
+  h += '<div class="btn-row" style="margin-bottom:12px"><button class="btn" data-act="tx-more">🚕 北北基運價調整:4/1 起程 100 元、春節加成 50 元</button></div>';
   h += '<div class="btn-row" style="margin:-4px 0 12px"><button class="btn btn-ghost" data-act="ob-rerun">🧭 重新跑一次設定引導</button></div>';
   var hdr = h, S = {};
   S.basic = nickSettingsHtml() + uiSettingsHtml('basic');
@@ -12745,9 +12835,9 @@ function openSettingsModal(){
   allPlatforms().forEach(function(p){
     h += '<div class="plat-row" data-key="'+p.key+'">'+
       orderBtnsHtml('platOrderList', p.key)+
-      '<input type="text" id="f-plat-icon-'+p.key+'" readonly inputmode="none" data-act="icon-pick:f-plat-icon-'+p.key+'" value="'+esc(p.icon||'🚘')+'" maxlength="4" style="width:32px;flex:none;text-align:center;background:var(--surface-sunken);border:1px solid var(--border);border-radius:8px;padding:6px 2px;font-size:14px;color:var(--text)">'+
+      '<input type="text" id="f-plat-icon-'+p.key+'" readonly inputmode="none" data-act="icon-pick:f-plat-icon-'+p.key+'" value="'+esc(p.icon||'🚘')+'" maxlength="4" style="width:32px;flex:none;text-align:center;background:var(--surface-sunken);border:1px solid var(--border);border-radius:8px;padding:6px 2px;font-size:16px;color:var(--text)">'+
       '<input type="color" id="f-plat-color-'+p.key+'" value="'+esc(safeColor(p.color))+'" style="width:28px;height:28px;flex:none;padding:0;border:1px solid var(--border);border-radius:7px;background:none">'+
-      '<input type="text" id="f-plat-name-'+p.key+'" value="'+esc(p.label)+'" style="flex:1;min-width:0;background:var(--surface-sunken);border:1px solid var(--border);border-radius:8px;padding:7px 9px;font-size:13px;color:var(--text)">'+
+      '<input type="text" id="f-plat-name-'+p.key+'" value="'+esc(p.label)+'" style="flex:1;min-width:0;background:var(--surface-sunken);border:1px solid var(--border);border-radius:8px;padding:7px 9px;font-size:16px;color:var(--text)">'+
       '<label style="display:flex;align-items:center;gap:3px;font-size:10.5px;color:var(--text-muted);white-space:nowrap"><input type="checkbox" id="f-plat-hidden-'+p.key+'" '+(p.hidden?'checked':'')+'>隱藏</label>'+
       (p.custom ? '<button class="li-del" data-act="del-platform:'+p.key+'">'+ICON_TRASH+'</button>' : '')+
       '</div>';
@@ -12761,8 +12851,8 @@ function openSettingsModal(){
   h += '<div id="catOrderList">';
   allCats().forEach(function(c){
     h += '<div class="plat-row" data-key="'+c.key+'">'+orderBtnsHtml('catOrderList', c.key)+
-      '<input type="text" id="f-cat-icon-'+c.key+'" readonly inputmode="none" data-act="icon-pick:f-cat-icon-'+c.key+'" value="'+esc(c.icon)+'" maxlength="4" style="width:32px;flex:none;text-align:center;background:var(--surface-sunken);border:1px solid var(--border);border-radius:8px;padding:6px 2px;font-size:14px;color:var(--text)">'+
-      '<input type="text" id="f-cat-name-'+c.key+'" value="'+esc(c.label)+'" maxlength="12" style="flex:1;min-width:0;background:var(--surface-sunken);border:1px solid var(--border);border-radius:8px;padding:7px 9px;font-size:13px;color:var(--text)">'+
+      '<input type="text" id="f-cat-icon-'+c.key+'" readonly inputmode="none" data-act="icon-pick:f-cat-icon-'+c.key+'" value="'+esc(c.icon)+'" maxlength="4" style="width:32px;flex:none;text-align:center;background:var(--surface-sunken);border:1px solid var(--border);border-radius:8px;padding:6px 2px;font-size:16px;color:var(--text)">'+
+      '<input type="text" id="f-cat-name-'+c.key+'" value="'+esc(c.label)+'" maxlength="12" style="flex:1;min-width:0;background:var(--surface-sunken);border:1px solid var(--border);border-radius:8px;padding:7px 9px;font-size:16px;color:var(--text)">'+
       '<label style="display:flex;align-items:center;gap:3px;font-size:10.5px;color:var(--text-muted);white-space:nowrap"><input type="checkbox" id="f-cat-hidden-'+c.key+'" '+(c.hidden?'checked':'')+'>隱藏</label>'+
       (c.custom ? '<button class="li-del" data-act="del-cat:'+c.key+'">'+ICON_TRASH+'</button>' : '')+
       '</div>';
@@ -12773,7 +12863,7 @@ function openSettingsModal(){
   h += '<div class="form-row" style="margin-top:6px"><label>支出細項(用逗號分隔,留空 = 不分細項)</label>';
   allCats().filter(function(c){ return !c.hidden && c.key!=='fuel'; }).forEach(function(c){
     h += '<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><span style="font-size:12.5px;flex:none;width:92px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+iconHtml(c.icon)+' '+esc(c.label)+'</span>'+
-      '<input type="text" id="f-cat-subs-'+c.key+'" value="'+esc(catSubs(c.key).join(','))+'" placeholder="例如:輪胎,機油" style="flex:1;min-width:0;background:var(--surface-sunken);border:1px solid var(--border);border-radius:8px;padding:7px 9px;font-size:13px;color:var(--text)"></div>';
+      '<input type="text" id="f-cat-subs-'+c.key+'" value="'+esc(catSubs(c.key).join(','))+'" placeholder="例如:輪胎,機油" style="flex:1;min-width:0;background:var(--surface-sunken);border:1px solid var(--border);border-radius:8px;padding:7px 9px;font-size:16px;color:var(--text)"></div>';
   });
   h += '<div style="font-size:11.5px;color:var(--text-muted);line-height:1.6">保養維修的「機油」是小保養、「定期保養」是大保養;記保養時選「機油」或「定期保養」又填儀表板里程,下次保養里程會自動往後算。</div>';
   h += '</div><div style="height:8px"></div>';
@@ -12862,12 +12952,13 @@ function openSettingsModal(){
   paintIconFields();
   settingsSnap = settingsSnapshot();
 }
-var APP_VERSION = '2026.12.02.3';
+var APP_VERSION = '2026.12.09.2';
 // what changed, newest first: [the version it arrived in, text, 'app' = only shown in the installed app].
 // A driver sees only the lines newer than the version they last saw. Fixes they would not notice one by one are
 // summed up in one short line, so drivers still see the app is looked after: 雲端同步更穩定 / 系統除錯優化 /
 // 備份功能優化 / 分析功能優化 / 記帳功能優化 / 設定功能優化 (add a few words on what got better when it helps).
 var WHATS_NEW = [
+  ['2026.12.09.2', '🚕 北北基計程車新運價提醒:4/1 起程由 85 元調為 100 元、夜間加成 30 元,春節加成 2/1～2/10 每趟 50 元。記帳首頁會在適當的時候出現小卡片提醒(各階段只提醒一次,不是彈窗);在臺北、新北、基隆以外營業的,可以按「我不在這三市營業」關掉。完整內容在 ⚙️ 設定上方的「北北基運價調整」和「功能說明」。記帳本只是提醒,不算跳表車資'],
   ['2026.12.02.3', '🗓️ 補強營業日歸屬:以前的版本,下車後過了換日時間才記的車資,會記成「記帳那一天」,兩天的營收和平均時薪會差一點。現在帳裡如果有這樣的舊單,記帳頁會問你要不要改成下車那天;不會自己改,改之前會先另存一份備份,撥款日不受影響。新記的帳都照下車時間歸日,不用處理'],
   ['2026.12.02.2', '⏱️ 工作時數、休息這些時間,畫面和 PDF 報表上一律改成「5 小時 30 分」,不再顯示「5.5 小時」:今日報告和經營摘要的工作時數、跨過換日的那一班、上班太久提醒、歷史日曆的工時格、車隊比較的說明都改了。時薪的算法沒變;年度報表 CSV 多一欄「工時(幾小時幾分)」,原本的數字欄照舊,試算表還是能加總'],
   ['2026.12.02.1', '🏙️ 路況快報多一個「市區」分頁(台北市、桃園市):你選的城市裡,現在很慢的市區路段,最慢的排前面,點一組看地圖路況。只列連續三次都慢、約 500 公尺以上的,整天都很慢的固定路段(施工或偵測器問題)不列,沒有資料的路段不列、也不代表順。新北目前沒有這類資料。不想看可以在路況快報的 ⚙️ 關掉「顯示市區分頁」', '', {tab:'entry', find:'路況快報'}],
@@ -13200,7 +13291,7 @@ function openExportModal(){
   h += '<div style="font-size:12px;color:var(--text-muted);margin-bottom:10px;line-height:1.6"><b>建議用「存成備份檔」</b>:會跳出分享選單,存到 iCloud 或 Google 雲端硬碟,換手機也拿得回來。要還原時到「匯入還原」選這個檔案。</div>';
   h += '<div class="btn-row" style="margin-bottom:12px"><button class="btn btn-primary" data-act="export-file">存成備份檔</button></div>'+backupHintHtml()+'';
   h += '<div style="font-size:12px;color:var(--text-muted);margin-bottom:8px;line-height:1.6">或複製下面整段文字貼到備忘錄(資料多時文字很長,LINE 訊息可能貼不下)。</div>';
-  h += '<textarea id="exportText" readonly style="width:100%;height:160px;font-size:11px;padding:8px;border:1px solid var(--border);border-radius:8px;background:var(--surface-sunken);color:var(--text);box-sizing:border-box" onclick="this.focus();this.select()">'+esc(json)+'</textarea>';
+  h += '<textarea id="exportText" readonly style="width:100%;height:160px;font-size:16px;padding:8px;border:1px solid var(--border);border-radius:8px;background:var(--surface-sunken);color:var(--text);box-sizing:border-box" onclick="this.focus();this.select()">'+esc(json)+'</textarea>';
   h += '<div class="btn-row" style="margin-top:10px"><button class="btn btn-ghost" data-act="copy-export">複製文字</button></div>';
   h += '<div id="exportCopyStatus" style="font-size:12px;color:var(--text-muted);margin-top:8px;text-align:center"></div>';
   openModal(h);
@@ -13359,7 +13450,7 @@ function openImportModal(){
   h += '<div style="font-size:12px;color:var(--text-muted);margin-bottom:10px;line-height:1.6">選擇之前存的備份檔,或把複製的整段文字貼在下面,再按還原。<b style="color:var(--expense)">注意:這會覆蓋掉目前'+hereName()+'裡的所有資料</b>,請確認來源沒錯再按。</div>';
   h += '<label class="btn btn-ghost" style="display:block;text-align:center;margin-bottom:10px;cursor:pointer">選擇備份檔<input type="file" id="importFile" accept=".json,.txt,application/json,text/plain" style="display:none"></label>';
   h += '<div id="importFileName" style="font-size:12px;color:var(--text-muted);margin:-4px 0 8px;text-align:center"></div>';
-  h += '<textarea id="importText" placeholder="貼上備份文字…" style="width:100%;height:160px;font-size:11px;padding:8px;border:1px solid var(--border);border-radius:8px;background:var(--surface-sunken);color:var(--text);box-sizing:border-box"></textarea>';
+  h += '<textarea id="importText" placeholder="貼上備份文字…" style="width:100%;height:160px;font-size:16px;padding:8px;border:1px solid var(--border);border-radius:8px;background:var(--surface-sunken);color:var(--text);box-sizing:border-box"></textarea>';
   h += '<div class="btn-row" style="margin-top:10px"><button class="btn btn-danger" data-act="do-import">還原這份資料</button></div>';
   // the kept copies (還原前保留的帳); the list is put right from the stored copies the first time they are looked at
   var ub = undoBoxHtml();
@@ -13593,7 +13684,7 @@ function undoBoxHtml(){
 function undoBoxRender(){ var b = document.getElementById('undoBox'); if(b){ var h = undoBoxHtml(); b.innerHTML = h; b.hidden = !h; } }
 // settings that belong to this phone, not to the ledger: a restored backup must not switch sharing or
 // statistics back on, bring back an old sharing id, or claim this phone's cloud backup state
-var DEVICE_KEYS = ['undoMeta','undoList','undoAside','seenVersion','syncUrl','syncEvery','lastCloudBasicAt','cloudBaseTime','cloudSentSids','shareHot','shareId','shareSentUntil','shareHourBackfill','hotDelPending','statOptOut','statConsent','statId','lastCloudConfirmAt','lastCloudSendAt','fontScale','layoutWidth'];
+var DEVICE_KEYS = ['txNotice','undoMeta','undoList','undoAside','seenVersion','syncUrl','syncEvery','lastCloudBasicAt','cloudBaseTime','cloudSentSids','shareHot','shareId','shareSentUntil','shareHourBackfill','hotDelPending','statOptOut','statConsent','statId','lastCloudConfirmAt','lastCloudSendAt','fontScale','layoutWidth'];
 var LEDGER_PART_NAMES = {expenses:'支出', dailyMeta:'每日工時與里程', fixedCosts:'固定成本', fixedOverrides:'固定成本覆寫', targets:'目標', feeRules:'手續費設定', platformOverrides:'平台設定', customPlatforms:'自訂平台', platformOrder:'平台排列', netEntryPlats:'記帳時填實收', payoutSettings:'撥款設定', payouts:'撥款核對', pendingTrips:'行程', activeTrip:'載客中的行程', pendingAccept:'接到的單', cancels:'取消接客', tollRefunds:'過路費退款', metroWallet:'大都會錢包', vehicle:'車輛提醒'};
 // '' when the data can be used as a ledger, otherwise what is wrong with it
 // strictDates: an explicit restore (backup file, cloud, a kept copy), checked more strictly than a ledger already on the phone
@@ -14169,7 +14260,7 @@ document.addEventListener('keydown', function(e){
 // screens (restoring an older backup is the way out). Everything else is turned away with a short notice.
 var READ_ONLY_ACTS = ['tab','noop','close-modal','discard-settings','jump-expenses','day','month','year','period','select-day','chart-mode','cal-show',
   'sum-kind','sum-nav','open-summary','open-summary-home','open-report','rpt-kind','rpt-nav','rpt-close','rpt-print','rpt-make','hist-report','year-report','year-report-csv','ledger-csv','lcsv-range','lcsv-make',
-  'open-help','open-settings','set-sec','ver-tap','hist-tl','dismiss-tab-warning','wn-go',
+  'open-help','tx-more','open-settings','set-sec','ver-tap','hist-tl','dismiss-tab-warning','wn-go',
   'open-import','open-import-pick','do-import','open-restore','do-restore','undo-restore','move-from-web',
   'export-file','quick-backup','open-export','copy-export','copy-saved','backup-dest','backup-snooze','share-day','share-day-go','share-back','copy-vip-id','rn-copy-id',
   'open-crowd','crowd-close','crowd-reload','open-roadnews','rn-tab','rn-hx','rn-reload','traffic-show','open-fare-compare','cmp-pay','open-subbreakdown','exp-cat-detail','explain-net',
@@ -14784,6 +14875,9 @@ document.addEventListener('click', function(e){
   // straight to the file picker (still inside the tap, which the picker requires); the restore sheet stays behind it
   else if(cmd==='open-import-pick'){ openImportModal(); var pickEl = document.getElementById('importFile'); if(pickEl) pickEl.click(); }
   else if(cmd==='move-notice-later'){ state.moveNoticeHideUntil = Date.now()+30*86400000; saveQuiet(); renderAll(); showToast('好的,30 天後再提醒'); }
+  else if(cmd==='tx-ok'){ txMark(arg); }
+  else if(cmd==='tx-off'){ txOff(); }
+  else if(cmd==='tx-more'){ openTxModal(); }
   else if(cmd==='move-done'){ moveDone(); }
   else if(cmd==='move-undo'){ moveUndo(); }
   else if(cmd==='move-from-web'){
