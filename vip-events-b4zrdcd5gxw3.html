@@ -350,6 +350,15 @@ main{padding:0 17px}
 .event-card.is-cancelled{border:1px solid #ad6970;background:#261c26;opacity:.82}
 .event-card.is-cancelled .event-name,.event-card.is-cancelled .time-text{color:#ffd7dc}
 
+/* 2026-12-12：日期改成一排小格（上：星期、下：日期），高度約一個按鈕，固定在跳段列下方不擋畫面。
+   過去的日子隱藏後，剩下的格子自動變寬；8 格放不下（320 寬）時可以左右滑。這段要放在最後，蓋掉上面幾段舊的多排寫法。 */
+#calendar .day-tabs{display:flex;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;gap:5px;grid-template-columns:none;padding:6px 0 7px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+#calendar .day-tabs::-webkit-scrollbar{display:none}
+#calendar .day-tabs > .tab-day{flex:1 0 36px;min-width:36px;min-height:0;height:46px;padding:3px 2px;grid-column:auto;border-radius:10px}
+#calendar .day-tabs > .tab-day[hidden]{display:none!important}
+#calendar .day-tabs .tab-day .weekday{font-size:12px;line-height:1.1}
+#calendar .day-tabs .tab-day .daynum{font-size:16px;line-height:1.1;margin-top:2px}
+
 /* ---- 淺色（lighttheme.mjs 自動產生） ---- */
 :root[data-theme="light"]{color-scheme:light;--bg:#f4f6fb;--surface:#eef2f8;--surface-2:#eaeff5;--surface-3:#e8edf4;--line:#e3e8ef;--ink:#101c34;--muted:#324559;--faint:#495b70;--a:#0c6634;--a-bg:#eaf7f2;--b:#754800;--b-bg:#f4efe8;--c:#1d006a;--c-bg:#e9e5f0;--lime:#557b00;--focus:#004a72;--warn:#704600;--warn-bg:#f5f1ec}
 :root[data-theme="light"] body{background:var(--bg);color:var(--ink)}
@@ -480,6 +489,7 @@ main{padding:0 17px}
 :root[data-theme="light"] .urgent-link:hover{text-decoration:none;background:#eaf0ec}
 :root[data-theme="light"] .event-card.is-cancelled{border:1px solid #93555c;background:#f4f0f4}
 :root[data-theme="light"] .event-card.is-cancelled .event-name,:root[data-theme="light"] .event-card.is-cancelled .time-text{color:#61000c}
+:root[data-theme="light"] #calendar .day-tabs > .tab-day{border-radius:10px}
 </style>
 </head>
 <body>
