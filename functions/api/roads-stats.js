@@ -1073,6 +1073,18 @@ const MODE_NAMES = { normal: '<span class="ok">正常</span>', slow: '<span clas
 const kb = b => Math.round((b || 0) / 1024).toLocaleString('en-US') + ' KB';
 const pt = u => tdxPoints(u).toFixed(1);
 const n0 = x => (x || 0).toLocaleString('en-US');
+// 油價（更新二 G15）：一行「油價通知：本週送出／失敗」＋各家最後成功時間（KV fuel:push:st、fuel:v2；不記推播編號）
+function fuelHtml(fuel, fst, now) {
+  if (!fuel && !fst) return '';
+  let h = '<h2>⛽ 油價</h2><p>';
+  ['cpc', 'npc'].forEach(k => {
+    const b = fuel && fuel[k];
+    h += (k === 'cpc' ? '中油' : '　全國') + '：' + (b && b.cur ? '生效 ' + esc(b.cur.eff.replace('T', ' ')) + '，最後寫入 ' + twHm(b.checked) + (b.err ? ' <span class="bad">最近錯誤 ' + esc(b.err) + '（' + twHm(b.errAt) + '）</span>' : ' <span class="ok">正常</span>') : '還沒讀到');
+  });
+  const w = fst && fst.w ? Object.keys(fst.w).sort().pop() : null, s = w ? fst.w[w] : null;
+  h += '</p><p>油價通知：' + (s ? esc(w) + ' 那週送出 <b>' + (s.ok || 0) + '</b>／失敗 ' + (s.fail || 0) + '／推播編號失效 ' + (s.gone || 0) + (s.err ? '（' + esc(s.err) + '）' : '') : '還沒送過') + '</p>';
+  return h;
+}
 // 跟 TDX 會員中心對照用：呼叫次數÷1,500＋壓縮後 MB÷150（MB＝KB÷1,024），小數 3 位（會員中心也是 3 位）
 function tdxFormula(u) {
   if (!u) return '—';
@@ -1284,7 +1296,7 @@ function flHtml(snap, now) {
   return h;
 }
 
-function page(snap, now, geo) {
+function page(snap, now, geo, fuel, fst) {
 
   const sim = snap.sim || {}, days = sim.days || {}, keys = Object.keys(days).sort().reverse();
   let h = '<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>路況提醒統計</title>' +
@@ -1334,7 +1346,7 @@ function page(snap, now, geo) {
       h += '</table>';
     }
   });
-  return h + geoHtml(geo, now) + '<p class="muted">這頁每次打開都是最新的；Worker 每分鐘檢查一次、各來源依時段表更新。</p></body></html>';
+  return h + geoHtml(geo, now) + fuelHtml(fuel, fst, now) + '<p class="muted">這頁每次打開都是最新的；Worker 每分鐘檢查一次、各來源依時段表更新。</p></body></html>';
 }
 
 export async function onRequest(context) {
@@ -1361,13 +1373,15 @@ export async function onRequest(context) {
   if (!snap) { try { snap = await env.ROADS_KV.get(SNAP_KEY, 'json'); } catch (e) {} }
   let geo = null;
   try { geo = await geoStats(env.ROADS_KV, Date.now()); } catch (e) {}
+  let fuel = null, fst = null;
+  try { fuel = await env.ROADS_KV.get('fuel:v2', 'json'); fst = await env.ROADS_KV.get('fuel:push:st', 'json'); } catch (e) {}
   if (!snap) return new Response('還沒有資料：Worker 可能還沒跑過（排程每分鐘一次）', { status: 200, headers: Object.assign({ 'Content-Type': 'text/plain; charset=utf-8' }, HEAD) });
   const now = Date.now();
   if (new URL(req.url).searchParams.get('format') === 'json') {
     const src = {};
     for (const k in snap.src) { const s = snap.src[k]; src[k] = { ok: s.ok, at: s.at, okAt: s.okAt, err: s.err, fails: s.fails, p: s.p || null, n: s.items ? s.items.length : 0 }; }
     const tdx = snap.tdx ? { mon: snap.tdx.mon, points: +tdxPoints(snap.tdx).toFixed(2), today: +tdxPoints(snap.tdx.day).toFixed(2), calls: snap.tdx.calls, bytes: snap.tdx.bytes, est: snap.tdx.est || 0, day: snap.tdx.day || null, ep: snap.tdx.ep, prev: snap.tdx.prev || null, raw: snap.raw || null } : null;
-    return new Response(JSON.stringify({ v: snap.v, at: snap.at, last: snap.last || null, runs: snap.runs, writes: snap.w, tdxOn: snap.tdxOn, mode: snap.mode || null, budget: snap.budget || null, tdx, src, hx: snap.hx || null, fw: snap.fw ? { ok: snap.fw.ok, at: snap.fw.at, okAt: snap.fw.okAt, err: snap.fw.err, n: snap.fw.n, unk: snap.fw.unk, slow: ((snap.fw.d && snap.fw.d.items) || []).length } : null, days: (snap.sim && snap.sim.days) || {}, evh: snap.evh ? { since: snap.evh.since, d: snap.evh.d } : null, fl: snap.fl || null, ub: snap.ub || null, geo }), { status: 200, headers: Object.assign({ 'Content-Type': 'application/json; charset=utf-8' }, HEAD) });
+    return new Response(JSON.stringify({ v: snap.v, at: snap.at, last: snap.last || null, runs: snap.runs, writes: snap.w, tdxOn: snap.tdxOn, mode: snap.mode || null, budget: snap.budget || null, tdx, src, hx: snap.hx || null, fw: snap.fw ? { ok: snap.fw.ok, at: snap.fw.at, okAt: snap.fw.okAt, err: snap.fw.err, n: snap.fw.n, unk: snap.fw.unk, slow: ((snap.fw.d && snap.fw.d.items) || []).length } : null, days: (snap.sim && snap.sim.days) || {}, evh: snap.evh ? { since: snap.evh.since, d: snap.evh.d } : null, fl: snap.fl || null, ub: snap.ub || null, geo, fuel: fuel ? { cpc: fuel.cpc ? { eff: fuel.cpc.cur && fuel.cpc.cur.eff, checked: fuel.cpc.checked, err: fuel.cpc.err || null } : null, npc: fuel.npc ? { eff: fuel.npc.cur && fuel.npc.cur.eff, checked: fuel.npc.checked, err: fuel.npc.err || null } : null } : null, fuelPush: fst }), { status: 200, headers: Object.assign({ 'Content-Type': 'application/json; charset=utf-8' }, HEAD) });
   }
-  return new Response(page(snap, now, geo), { status: 200, headers: Object.assign({ 'Content-Type': 'text/html; charset=utf-8' }, HEAD) });
+  return new Response(page(snap, now, geo, fuel, fst), { status: 200, headers: Object.assign({ 'Content-Type': 'text/html; charset=utf-8' }, HEAD) });
 }
