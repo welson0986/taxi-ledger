@@ -1,2 +1,6 @@
 /review/*
   Content-Disposition: attachment
+  X-Robots-Tag: noindex
+
+/vip-events-*
+  X-Robots-Tag: noindex
