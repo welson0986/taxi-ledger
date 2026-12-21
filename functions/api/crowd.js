@@ -4,11 +4,13 @@
 // 跑車人生 人潮情報（Cloudflare Pages Functions，VIP 才看得到；2026-12-11，同日重審修正）
 // 網址：https://app.realway.com.tw/api/crowd   標頭 X-Taxi-User: <RevenueCat 匿名使用者編號>
 // 頁面內容放在 KV（綁定 ROADS_KV）。資料結構與更新方式見 relay/lib/crowd.js 開頭與
-// docs/完成報告_人潮情報伺服器驗VIP_2026-12-11.md（更新流程由威爾森之後選定）。
+// docs/完成報告_人潮情報伺服器驗VIP_2026-12-11.md（更新流程之後再選定）。
 // 回應（KV 頁面只在驗證通過後才讀、才回）：
 // 地區（2026-12-12）：?r=<代號>（north／taozhu／yilan／taichung／kaohsiung／tainan）。沒帶或 north＝原本的讀法（舊版 App 不受影響），
 //   其他地區讀 KV crowd:region:<代號>。代號不在清單 → 400 {err:'region'}（不問 RevenueCat、不讀 KV）。
 //   200 與驗過 VIP 後的 404 都帶 X-Crowd-Regions：已開放的地區（KV crowd:regions，沒有就是 north），App 依它出地區按鈕。
+//   12/19：也都帶 X-Crowd-Map（KV crowd:map 整理過、URL 編碼的 JSON；沒有就是 {}）：城市對應哪一區、新地區名稱。
+//   新地區代號（3～16 個小寫字母、不在固定六個）要先讀一次 crowd:map，裡面有才放行，沒有一樣 400（不問 RevenueCat）。
 //   200 text/html   有效 VIP，內容是本期頁面（private, no-store；X-Crowd-Version＝哪一版、X-Crowd-Check＝cache/live）
 //   401 {err:'uid'}      沒帶或格式不對的編號（不問 RevenueCat）
 //   403 {err:'vip'}      RevenueCat 說這個編號沒有有效權益
@@ -18,7 +20,7 @@
 //   503 {err:'check'|'config'|'kv'|'server', retry}  暫時查不到訂閱狀態、設定不對、KV 沒綁或出錯：不給內容，稍後重試
 // 預覽入口（預設關閉，見 crowdPreviewOn）：/api/crowd?p=<權杖> 不驗 VIP，先看草稿 crowd:page:draft，沒有就看本期。
 //   也可以加 &r=<代號>：先看 crowd:region:<代號>:draft，沒有就看 crowd:region:<代號>。
-// 需要的設定（只給名稱，值由威爾森在後台填）：KV 綁定 ROADS_KV、Secret RC_SECRET_KEY、變數 RC_PROJECT_ID；
+// 需要的設定（只給名稱，值由營運者在後台填）：KV 綁定 ROADS_KV、Secret RC_SECRET_KEY、變數 RC_PROJECT_ID；
 //   選填 RC_ENTITLEMENT_ID（entl 開頭）、CROWD_PREVIEW_TOKEN＋CROWD_PREVIEW_UNTIL。
 // 限速：Service binding RATE_LIMITER（跟 /api/geo 同一個，路徑名稱 crowd）；沒綁定就不限速。
 
@@ -46,11 +48,16 @@
 //                         否則退回 crowd:page。用途：新版本先放成新鍵、確認後改指標；出錯改回上一版的名字就還原。
 //   crowd:page:<版本名>   （選用）各版本頁面。版本名只能用英數、底線、減號，最多 40 字。
 //   crowd:page:draft      （選用）草稿，只有預覽入口看得到；指標不可以指向它。
-//   ——以上都是北北基（north）。多地區（2026-12-12 威爾森定「做法甲」）：
+//   ——以上都是北北基（north）。多地區（2026-12-12 定案「做法甲」）：
 //   crowd:region:<代號>   其他地區的頁面（整份 HTML）。代號固定六個，見 CROWD_REGIONS。north 不用這個鍵，照上面的讀法。
 //   crowd:region:<代號>:draft （選用）那一區的草稿，只有預覽入口看得到。
 //   crowd:regions         已開放的地區，逗號分隔（例如 north,yilan）。App 依這個決定要不要出地區按鈕。
 //                         沒有這個鍵就當作只有 north；不認得的代號會被略過。
+//   crowd:map             （選用，12/19）城市對應哪一區、新地區的名稱，JSON：
+//                         {"cities":{"mlc":"taozhu","hun":"east","ttt":"east"},"names":{"east":{"zh":"花東","en":"Hualien-Taitung","hans":"花东"}}}
+//                         只寫要改的城市（"" = 那個城市沒有人潮情報）；新地區代號 3～16 個小寫英文字母，要有 names 才算數。
+//                         驗過的請求都帶 X-Crowd-Map（整理過的 JSON、URL 編碼；沒有這個鍵就是 {}），App 依它決定城市開哪一區，
+//                         所以重新分組或加新地區不用改 App。新地區的頁面一樣放 crowd:region:<代號>，也要寫進 crowd:regions。
 
 const CROWD_PAGE_KEY = 'crowd:page';
 const CROWD_CURRENT_KEY = 'crowd:current';
@@ -73,17 +80,52 @@ const RC_API = 'https://api.revenuecat.com/v2';
 const CROWD_REGIONS = ['north', 'taozhu', 'yilan', 'taichung', 'kaohsiung', 'tainan'];
 const CROWD_DEFAULT_REGION = 'north';
 const CROWD_REGIONS_KEY = 'crowd:regions';
+const CROWD_MAP_KEY = 'crowd:map';
+const CROWD_CODE_RE = /^[a-z]{3,16}$/;
+// App 的「我主要跑」城市代號（www/index.html TRAFFIC_CITIES）；對應表只認這些
+const CROWD_CITY_KEYS = ['tpe', 'ntpc', 'tyc', 'kel', 'ila', 'hsz', 'mlc', 'txg', 'chw', 'nto', 'yun', 'cyi', 'tnn', 'khh', 'pif', 'hun', 'ttt'];
+// KV 的對應表 → 整理過的物件（不合格的項目略過；什麼都沒有 → null）。App 端 crowdMapClean 用同樣的規則。
+function crowdMapClean(o) {
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
+  const out = { cities: {}, names: {} };
+  let any = false;
+  const nm = o.names && typeof o.names === 'object' ? o.names : {};
+  for (const r of Object.keys(nm)) {
+    const v = nm[r];
+    if (!CROWD_CODE_RE.test(r) || CROWD_REGIONS.indexOf(r) >= 0 || !v || typeof v !== 'object') continue;
+    const one = t => { t = typeof t === 'string' ? t.trim() : ''; return t.length && t.length <= 20 ? t : ''; };
+    const n = { zh: one(v.zh), en: one(v.en), hans: one(v.hans) };
+    if (!n.zh) continue;
+    out.names[r] = n; any = true;
+  }
+  const ct = o.cities && typeof o.cities === 'object' ? o.cities : {};
+  for (const k of Object.keys(ct)) {
+    const r = ct[k];
+    if (CROWD_CITY_KEYS.indexOf(k) < 0 || typeof r !== 'string') continue;
+    if (r !== '' && CROWD_REGIONS.indexOf(r) < 0 && !out.names[r]) continue;
+    out.cities[k] = r; any = true;
+  }
+  return any ? out : null;
+}
+async function crowdReadMap(kv) {
+  const raw = await kv.get(CROWD_MAP_KEY);
+  if (raw == null) return null;
+  try { return crowdMapClean(JSON.parse(String(raw))); } catch (e) { return null; }
+}
+const crowdMapHeader = map => encodeURIComponent(JSON.stringify(map || {}));
 const crowdRegionKey = r => 'crowd:region:' + r;
 // ?r= 的值：沒帶或空字串＝north；不在清單（含大小寫不同）＝null（呼叫端回 400）
 function crowdRegionParam(raw) {
   if (raw == null || raw === '') return CROWD_DEFAULT_REGION;
   return CROWD_REGIONS.indexOf(raw) >= 0 ? raw : null;
 }
-// 已開放的地區 → 標頭字串。只留認得的代號、去重、照固定順序；鍵不存在、空的或全是怪字 → 'north'
-async function crowdOpenRegions(kv) {
+// 已開放的地區 → 標頭字串。只留認得的代號（固定六個＋對應表 names 裡的新地區）、去重、照固定順序；
+// 鍵不存在、空的或全是怪字 → 'north'
+async function crowdOpenRegions(kv, map) {
   const raw = await kv.get(CROWD_REGIONS_KEY);
   const want = String(raw == null ? '' : raw).split(',').map(x => x.trim());
-  const list = CROWD_REGIONS.filter(r => want.indexOf(r) >= 0);
+  const codes = CROWD_REGIONS.concat(map ? Object.keys(map.names) : []);
+  const list = codes.filter(r => want.indexOf(r) >= 0);
   return list.length ? list.join(',') : CROWD_DEFAULT_REGION;
 }
 
@@ -187,13 +229,13 @@ async function askRevenueCat(env, uid, now) {
 
 // 查這個編號現在有沒有有效的 VIP（含快取）。
 // opt.src：來源代號（雜湊過的 IP，給防亂猜用）；opt.base：快取用的網址開頭。
-// 回 {state:'vip'|'none'|'busy'|'error', why?, cached?}
+// 回 {state:'vip'|'none'|'busy'|'error', why?, cached?, until?}（until＝VIP 到期毫秒，null＝沒有到期時間；推播用來限制通知到幾點）
 async function checkVip(env, uid, now, opt) {
   opt = opt || {};
   if (crowdConfigProblem(env)) return { state: 'error', why: 'config' };
   const cache = crowdCache(env, opt.base), h = await crowdHash(uid);
   const hit = await cache.get('ent:' + h);
-  if (hit && hit.s === 'vip' && (hit.u == null || hit.u > now)) return { state: 'vip', cached: true };
+  if (hit && hit.s === 'vip' && (hit.u == null || hit.u > now)) return { state: 'vip', cached: true, until: hit.u == null ? null : hit.u };
   if (hit && hit.s === 'none') return { state: 'none', cached: true };
   if (await cache.get('down')) return { state: 'error', why: 'down' };
   const missKey = opt.src ? 'miss:' + opt.src : '';
@@ -203,7 +245,7 @@ async function checkVip(env, uid, now, opt) {
   if (r.state === 'vip') {
     const ttl = r.until == null ? CROWD_OK_TTL_S : Math.min(CROWD_OK_TTL_S, Math.floor((r.until - now) / 1000));
     if (ttl >= 1) await cache.put('ent:' + h, { s: 'vip', u: r.until }, ttl);
-    return { state: 'vip', cached: false };
+    return { state: 'vip', cached: false, until: r.until };
   }
   if (r.state === 'none') {
     await cache.put('ent:' + h, { s: 'none' }, CROWD_NONE_TTL_S);
@@ -221,7 +263,7 @@ async function checkVip(env, uid, now, opt) {
 // 讀要給人看的頁面。draft=true（只有預覽入口）時先看草稿。region 沒給或 north＝北北基（舊的讀法）。回 {html, ver} 或 null
 async function crowdReadPage(kv, draft, region) {
   if (region && region !== CROWD_DEFAULT_REGION) {
-    if (CROWD_REGIONS.indexOf(region) < 0) return null;
+    if (!CROWD_CODE_RE.test(region)) return null;   // 呼叫端已確認是固定六個或對應表裡的新地區
     const key = crowdRegionKey(region);
     if (draft) {
       const d = await kv.get(key + ':draft');
@@ -265,7 +307,7 @@ function crowdPreviewOn(env, now) {
 //   一律「放行優先」：沒綁定、小 Worker 壞了、0.3 秒沒回 → 照常服務，路況不會因為限速停掉。
 //
 // 二、統計頁密碼鎖定（只有 /api/roads-stats）：同一來源 10 分鐘內密碼錯 3 次 → 鎖 15 分鐘（鎖定期間連正確密碼也回 429）。
-//   用 KV（ROADS_KV）記：只有「輸錯」才寫，鎖住後不再寫，所以一個來源每 15 分鐘最多寫 3 次。依來源分開算，別人亂試不會鎖到 Welson。
+//   用 KV（ROADS_KV）記：只有「輸錯」才寫，鎖住後不再寫，所以一個來源每 15 分鐘最多寫 3 次。依來源分開算，別人亂試不會鎖到 owner。
 //
 // 「來源」＝CF-Connecting-IP；IPv6 用前 64 位元（同一台手機會換後半段）。IP 不存原文：
 //   限速用一般雜湊；鎖定用「統計頁密碼＋IP」雜湊（沒有密碼就算不回 IP），KV 鍵 stats:lock:v1:<雜湊>，到期自動刪除。
@@ -350,23 +392,24 @@ function baseHeaders(req) {
   const h = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'Vary': 'Origin', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow' };
   if (o && ORIGINS.indexOf(o) >= 0) {
     h['Access-Control-Allow-Origin'] = o; h['Access-Control-Allow-Methods'] = 'GET, OPTIONS'; h['Access-Control-Allow-Headers'] = 'X-Taxi-User';
-    h['Access-Control-Expose-Headers'] = 'Retry-After, X-Crowd-Version, X-Crowd-Regions'; h['Access-Control-Max-Age'] = '86400';
+    h['Access-Control-Expose-Headers'] = 'Retry-After, X-Crowd-Version, X-Crowd-Regions, X-Crowd-Map'; h['Access-Control-Max-Age'] = '86400';
   }
   return h;
 }
 const reply = (req, status, obj, extra) => new Response(JSON.stringify(obj), { status, headers: Object.assign(baseHeaders(req), extra || {}) });
 const later = (req, status, err, s) => reply(req, status, { ok: false, err, retry: s }, { 'Retry-After': String(s) });
-function page(req, pg, check, regions) {
+function page(req, pg, check, regions, map) {
   const h = baseHeaders(req);
   h['Content-Type'] = 'text/html; charset=utf-8'; h['Cache-Control'] = 'private, no-store';
   h['X-Crowd-Version'] = pg.ver; if (check) h['X-Crowd-Check'] = check;
-  h['X-Crowd-Regions'] = regions;
+  h['X-Crowd-Regions'] = regions; h['X-Crowd-Map'] = crowdMapHeader(map);
   return new Response(pg.html, { status: 200, headers: h });
 }
-// 驗過之後（VIP 或預覽權杖）才呼叫：讀頁面＋已開放地區
-async function answer(req, kv, draft, region, check) {
-  const [pg, regions] = await Promise.all([crowdReadPage(kv, draft, region), crowdOpenRegions(kv)]);
-  return pg ? page(req, pg, check, regions) : reply(req, 404, { ok: false, err: 'nopage' }, { 'X-Crowd-Regions': regions });
+// 驗過之後（VIP 或預覽權杖）才呼叫：讀頁面＋已開放地區＋對應表（新地區代號時，對應表在驗之前已經讀過，傳進來）
+async function answer(req, kv, draft, region, check, known) {
+  const map = known !== undefined ? known : await crowdReadMap(kv);
+  const [pg, regions] = await Promise.all([crowdReadPage(kv, draft, region), crowdOpenRegions(kv, map)]);
+  return pg ? page(req, pg, check, regions, map) : reply(req, 404, { ok: false, err: 'nopage' }, { 'X-Crowd-Regions': regions, 'X-Crowd-Map': crowdMapHeader(map) });
 }
 
 async function handle(req, env) {
@@ -375,13 +418,19 @@ async function handle(req, env) {
   if (!(await rateOk(env, req, 'crowd'))) return reply(req, 429, Object.assign({}, RATE_BODY, { err: 'rate' }), { 'Retry-After': String(RL_RETRY_S) });
   if (!env.ROADS_KV || typeof env.ROADS_KV.get !== 'function') return later(req, 503, 'kv', CROWD_RETRY_S);
   const now = Date.now(), url = new URL(req.url), p = url.searchParams.get('p');
-  const region = crowdRegionParam(url.searchParams.get('r'));
+  const rawR = url.searchParams.get('r');
+  let region = crowdRegionParam(rawR), known;
+  // 不在固定六個、但像代號：看對應表有沒有這個新地區（只讀這一個鍵）
+  if (!region && CROWD_CODE_RE.test(String(rawR))) {
+    known = await crowdReadMap(env.ROADS_KV);
+    if (known && known.names[rawR]) region = rawR;
+  }
   if (!region) return reply(req, 400, { ok: false, err: 'region' });
 
   // 預覽入口：權杖對了才讀 KV
   if (p != null) {
     if (!crowdPreviewOn(env, now) || !crowdSafeEq(p, env.CROWD_PREVIEW_TOKEN)) return reply(req, 403, { ok: false, err: 'preview' });
-    return answer(req, env.ROADS_KV, true, region, 'preview');
+    return answer(req, env.ROADS_KV, true, region, 'preview', known);
   }
 
   const uid = req.headers.get('X-Taxi-User') || '';
@@ -391,7 +440,7 @@ async function handle(req, env) {
   if (v.state === 'busy') return later(req, 429, 'rate', CROWD_MISS_WINDOW_S);
   if (v.state !== 'vip') return later(req, 503, v.why === 'config' ? 'config' : 'check', CROWD_RETRY_S);
   // 到這裡才是有效 VIP：這時才讀 KV
-  return answer(req, env.ROADS_KV, false, region, v.cached ? 'cache' : 'live');
+  return answer(req, env.ROADS_KV, false, region, v.cached ? 'cache' : 'live', known);
 }
 
 export async function onRequest(context) {
