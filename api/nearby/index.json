@@ -1,0 +1,159 @@
+{
+ "schema": 1,
+ "version": "2026.12.18-1",
+ "generated": "2026-12-18",
+ "files": {
+  "park": {
+   "file": "park.json",
+   "bytes": 101331,
+   "gzip": 9118,
+   "sha256": "9b08036d28253e2d0cc45763e8e87ec2e06cfd238d76e422cf9c21b395c0d842",
+   "count": 241
+  },
+  "fuel": {
+   "file": "fuel.json",
+   "bytes": 698364,
+   "gzip": 88466,
+   "sha256": "01628dfb000813d1eab3a27a2cc13a40e7135f989476ba2b9607ef0b61e5bb3b",
+   "count": 1996
+  },
+  "toilet": {
+   "file": "toilet.json",
+   "bytes": 4719754,
+   "gzip": 1014682,
+   "sha256": "6c1cc2e0d560ea1bd9260fd1f535a985aa52a6f055a360364212c61c783d4d4a",
+   "count": 28583
+  }
+ },
+ "rules": {
+  "tpe_std": {
+   "type": "best",
+   "of": [
+    {
+     "type": "firstMin",
+     "min": 60
+    },
+    {
+     "type": "window",
+     "from": "11:00",
+     "to": "13:00"
+    }
+   ],
+   "desc": "計程車免費 1 小時；每天 11:00～13:00 免費 2 小時，兩者擇優",
+   "how": "車牌辨識自動計算",
+   "crossNote": "11:00～13:00 另有中午優惠，跨時段怎麼算以現場計費為準",
+   "start": "2022-07-09",
+   "src": "tpe_list"
+  },
+  "tpe_mech": {
+   "type": "firstMin",
+   "min": 60,
+   "desc": "計程車免費 1 小時（機械式，沒有中午優惠）",
+   "how": "車牌辨識自動計算",
+   "mechNote": "車身尺寸有限制，七人座、休旅車請先看現場公告",
+   "src": "tpe_list"
+  },
+  "tpe_station": {
+   "type": "firstMin",
+   "min": 120,
+   "desc": "前 2 小時免費，之後每半小時 15 元，22:00～07:00 不收",
+   "after": "之後每半小時 15 元，22:00～07:00 不收",
+   "src": "tpe_station"
+  },
+  "ntpc_noon": {
+   "type": "window",
+   "from": "11:00",
+   "to": "13:00",
+   "desc": "每天 11:00～13:00 計程車免費 2 小時（試辦）",
+   "how": "出場前憑白底紅字車牌到管理室銷單",
+   "noStack": {
+    "min": 30,
+    "text": "不能用前 30 分鐘免費抵"
+   },
+   "detailNote": "新北公有停車場前 30 分鐘免費，不能跟中午優惠併用",
+   "start": "2026-06-01",
+   "end": "2026-12-31",
+   "endSoonDays": 14,
+   "endSoonText": "試辦到 12/31",
+   "endedText": "新北中午免費試辦已於 12/31 結束，延長與否確認中",
+   "bannerDays": 31,
+   "src": "ntpc_list"
+  }
+ },
+ "regions": [
+  {
+   "county": "高雄市",
+   "rule": "khh_street",
+   "text": "高雄：路邊停車格每天 11:00～15:00 計程車免費（不含高費率格），以現場牌面為準",
+   "type": "text",
+   "start": "2026-06-10",
+   "src": "khh_news"
+  }
+ ],
+ "sources": {
+  "tpe_list": {
+   "name": "臺北市公有停車場提供計程車停車優惠服務一覽表（114.06 版）",
+   "org": "臺北市政府交通局公共運輸處",
+   "url": "https://pto.gov.taipei/cp.aspx?n=B9A25112D76CD053",
+   "kind": "政府公告"
+  },
+  "tpe_park": {
+   "name": "臺北市停車場資訊",
+   "org": "臺北市政府交通局（臺北市停車管理工程處）",
+   "url": "https://data.taipei/",
+   "kind": "臺北市資料大平臺開放資料（平臺條款為政府資料開放授權條款第 1 版；資料集頁的授權欄位待確認）"
+  },
+  "tpe_station": {
+   "name": "臺北市計程車服務站",
+   "org": "臺北市政府交通局公共運輸處",
+   "url": "https://pto.gov.taipei/News_Content.aspx?n=58BD61F0071326FE&sms=5D9506EB9AE7391E&s=C74047672604E741",
+   "kind": "政府公告"
+  },
+  "ntpc_list": {
+   "name": "新北市公有停車場計程車司機午休免費停車場一覽表（新聞稿 2026-05-29 附件）",
+   "org": "新北市政府交通局",
+   "url": "https://www.traffic.ntpc.gov.tw/home.jsp?id=54fa46e9e522dde4&act=be4f48068b2b0031&dataserno=26367e1dce7d740e5422c872c40cf260",
+   "kind": "政府公告"
+  },
+  "ntpc_park": {
+   "name": "新北市路外公共停車場資訊",
+   "org": "新北市政府交通局",
+   "url": "https://data.gov.tw/dataset/122955",
+   "kind": "政府資料開放授權條款第 1 版"
+  },
+  "ntpc_center": {
+   "name": "安坑計程車服務中心啟用（新聞稿 2026-04-23）",
+   "org": "新北市政府交通局",
+   "url": "https://www.traffic.ntpc.gov.tw/home.jsp?act=be4f48068b2b0031&dataserno=19710a0d3b4436661e2a8e35b18ea3be&id=54fa46e9e522dde4",
+   "kind": "政府公告"
+  },
+  "toilet": {
+   "name": "全國公廁建檔資料",
+   "org": "環境部環境管理署",
+   "url": "https://data.gov.tw/dataset/30794",
+   "kind": "政府資料開放授權條款第 1 版"
+  },
+  "cpc": {
+   "name": "台灣中油公司加油站服務資訊",
+   "org": "台灣中油股份有限公司",
+   "url": "https://data.gov.tw/dataset/6065",
+   "kind": "政府資料開放授權條款第 1 版"
+  },
+  "tsc": {
+   "name": "台灣糖業公司「台糖加油站」據點資訊",
+   "org": "台灣糖業股份有限公司",
+   "url": "https://data.gov.tw/dataset/6173",
+   "kind": "政府資料開放授權條款第 1 版"
+  },
+  "khh_news": {
+   "name": "高雄路邊停車格計程車免費時段放寬（聯合報 2026-06-12 報導）",
+   "org": "聯合報（高雄市政府交通局公告原文待補）",
+   "url": "https://udn.com/news/story/7327/9561319",
+   "kind": "報導；交通局公告原文找到後換出處"
+  }
+ },
+ "attribution": "臺北市政府交通局（臺北市停車管理工程處）、新北市政府交通局、環境部環境管理署、台灣中油、台灣糖業 2026 臺北市停車場資訊、新北市路外公共停車場資訊、全國公廁建檔資料、加油站服務資訊、台糖加油站據點資訊，此開放資料依政府資料開放授權條款（Open Government Data License）進行公眾釋出。https://data.gov.tw/license",
+ "disclaimer": "停車優惠依各縣市政府公告整理；所有資訊僅供參考，以現場公告為準。",
+ "staleDays": 45,
+ "footer": "參考資訊，以現場公告為準"
+}
