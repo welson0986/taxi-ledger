@@ -1,7 +1,7 @@
 {
  "schema": 1,
- "version": "2026.12.18-1",
- "generated": "2026-12-18",
+ "version": "2026.12.21-rain",
+ "generated": "2026-12-21",
  "files": {
   "park": {
    "file": "park.json",
@@ -23,6 +23,20 @@
    "gzip": 1014682,
    "sha256": "6c1cc2e0d560ea1bd9260fd1f535a985aa52a6f055a360364212c61c783d4d4a",
    "count": 28583
+  },
+  "enf": {
+   "file": "enforce.json",
+   "bytes": 31325,
+   "gzip": 5440,
+   "sha256": "f8ff6ed9c36bc9b667a51a0f214871204242e694c54efb704bdc172f05e480e0",
+   "count": 143
+  },
+  "rain": {
+   "file": "rain.json",
+   "bytes": 161754,
+   "gzip": 69223,
+   "sha256": "582b0c17c14150574e955646129d9b0b9fa77da69f1202bbd6a793a1d25db17c",
+   "count": 1372
   }
  },
  "rules": {
@@ -150,6 +164,36 @@
    "org": "聯合報（高雄市政府交通局公告原文待補）",
    "url": "https://udn.com/news/story/7327/9561319",
    "kind": "報導；交通局公告原文找到後換出處"
+  },
+  "tpe_speed": {
+   "name": "臺北市固定測速照相地點表",
+   "org": "臺北市政府警察局交通警察大隊",
+   "url": "https://data.gov.tw/dataset/130111",
+   "kind": "政府資料開放授權條款第 1 版"
+  },
+  "tpe_police_ann": {
+   "name": "臺北市固定式科技執法地點（依臺北市政府警察局公告 115 年 11 月 4 日北市警交字第 11530418221 號）",
+   "org": "臺北市政府警察局交通警察大隊",
+   "url": "https://td.police.gov.taipei/cp.aspx?n=6FEDE1F9DBFD656E",
+   "kind": "政府公告"
+  },
+  "tpe_underpass": {
+   "name": "臺北市地下道資訊",
+   "org": "臺北市政府工務局新建工程處",
+   "url": "https://data.gov.tw/dataset/128939",
+   "kind": "政府資料開放授權條款第 1 版"
+  },
+  "wra_iow": {
+   "name": "IoW 淹水深度基本資料、最新資料",
+   "org": "經濟部水利署",
+   "url": "https://data.gov.tw/dataset/142979",
+   "kind": "政府資料開放授權條款第 1 版"
+  },
+  "cwa_rain": {
+   "name": "雨量觀測站－雨量資料（O-A0002-001）",
+   "org": "交通部中央氣象署",
+   "url": "https://data.gov.tw/dataset/9177",
+   "kind": "政府資料開放授權條款第 1 版"
   }
  },
  "attribution": "臺北市政府交通局（臺北市停車管理工程處）、新北市政府交通局、環境部環境管理署、台灣中油、台灣糖業 2026 臺北市停車場資訊、新北市路外公共停車場資訊、全國公廁建檔資料、加油站服務資訊、台糖加油站據點資訊，此開放資料依政府資料開放授權條款（Open Government Data License）進行公眾釋出。https://data.gov.tw/license",
