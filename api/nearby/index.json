@@ -1,7 +1,7 @@
 {
  "schema": 1,
- "version": "2026.12.21-rain",
- "generated": "2026-12-21",
+ "version": "2026.12.23-enf",
+ "generated": "2026-12-23",
  "files": {
   "park": {
    "file": "park.json",
@@ -26,10 +26,10 @@
   },
   "enf": {
    "file": "enforce.json",
-   "bytes": 31325,
-   "gzip": 5440,
-   "sha256": "f8ff6ed9c36bc9b667a51a0f214871204242e694c54efb704bdc172f05e480e0",
-   "count": 143
+   "bytes": 491005,
+   "gzip": 82216,
+   "sha256": "3a75cc8e648f604edf616c8c889a8ddf7ceb20759aa240a28bb24d5225ec070d",
+   "count": 2039
   },
   "rain": {
    "file": "rain.json",
@@ -193,6 +193,24 @@
    "name": "雨量觀測站－雨量資料（O-A0002-001）",
    "org": "交通部中央氣象署",
    "url": "https://data.gov.tw/dataset/9177",
+   "kind": "政府資料開放授權條款第 1 版"
+  },
+  "moi_speed": {
+   "name": "測速執法設置點",
+   "org": "內政部警政署",
+   "url": "https://data.gov.tw/dataset/7320",
+   "kind": "政府資料開放授權條款第 1 版"
+  },
+  "tpe_bus_stop": {
+   "name": "臺北市公車站牌位置圖（公車站區、部分違停執法點的座標）",
+   "org": "臺北市公共運輸處",
+   "url": "https://data.gov.tw/dataset/121156",
+   "kind": "政府資料開放授權條款第 1 版"
+  },
+  "tpe_signal": {
+   "name": "臺北市號誌位置（路口執法點的座標）",
+   "org": "臺北市交通管制工程處",
+   "url": "https://data.gov.tw/dataset/121890",
    "kind": "政府資料開放授權條款第 1 版"
   }
  },
