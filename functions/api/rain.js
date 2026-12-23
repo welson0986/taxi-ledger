@@ -78,6 +78,27 @@ function parseCwa(json, keep = RAIN_MM_KEEP) {
   }
   return out.filter(x => x.id);
 }
+// 各鄉鎮市區的即時雨量（12/23 老闆：平日的雨量也要看得到）→ [[縣市, 鄉鎮市區, 1 小時, 3 小時, 24 小時, 觀測時間]]
+// 同一區有好幾個站取最大；只放「1 小時有雨」或「24 小時 ≥ 80 毫米」的區，沒下雨時是空的。缺值（負數）、錯誤讀數丟掉；3、24 小時讀不到寫 null。
+const RAIN_TOWN_24H = 80;
+function rainTowns(json) {
+  const list = json && json.records && (json.records.Station || json.records.location);
+  if (!Array.isArray(list)) return null;
+  const by = {};
+  for (const s of list) {
+    const geo = s.GeoInfo || {}, re = s.RainfallElement || {}, el = {};
+    Object.keys(re).forEach(k => { el[k.toLowerCase()] = re[k]; });
+    const mm = (k, max) => { const x = N(el[k] && el[k].Precipitation); return x >= 0 && x <= max ? x : null; };
+    const c = String(geo.CountyName || ''), w = String(geo.TownName || ''), t = rainTime(s.ObsTime && s.ObsTime.DateTime), h1 = mm('past1hr', 300);
+    if (!c || !w || !t || h1 == null) continue;
+    const h3 = mm('past3hr', 900), h24 = mm('past24hr', 2500), o = by[c + w] || (by[c + w] = [c, w, 0, null, null, 0]);
+    if (h1 > o[2]) o[2] = h1;
+    if (h3 != null && (o[3] == null || h3 > o[3])) o[3] = h3;
+    if (h24 != null && (o[4] == null || h24 > o[4])) o[4] = h24;
+    if (t > o[5]) o[5] = t;
+  }
+  return Object.keys(by).map(k => by[k]).filter(o => o[2] > 0 || o[4] >= RAIN_TOWN_24H);
+}
 // 水利署 IoW 淹水深度最新資料 → [{id, cm, t}]（只留 > 0；錯誤讀數丟掉）。回應可能是陣列或包在某個欄位裡
 function parseWraLatest(json) {
   let list = Array.isArray(json) ? json : null;
@@ -95,12 +116,12 @@ function parseWraLatest(json) {
 function rainDoc(prev, got, now, alertOn) {
   const p = prev && prev.v === 1 ? prev : { v: 1, st: [], sn: [], src: {} };
   const src = Object.assign({}, p.src || {});
-  let st = p.st || [], sn = p.sn || [];
-  if (got.cwa && got.cwa.list) { st = got.cwa.list.map(x => [x.id, x.name, x.lat, x.lng, x.mm10, x.mm1h, x.t]); src.cwa = { ok: now }; }
+  let st = p.st || [], sn = p.sn || [], tw = p.tw || [];
+  if (got.cwa && got.cwa.list) { st = got.cwa.list.map(x => [x.id, x.name, x.lat, x.lng, x.mm10, x.mm1h, x.t]); tw = got.cwa.towns || []; src.cwa = { ok: now }; }
   else if (got.cwa) src.cwa = Object.assign({}, src.cwa || {}, { err: got.cwa.err || 'fail', errAt: now });
   if (got.wra && got.wra.list) { sn = got.wra.list.map(x => [x.id, x.cm, x.t]); src.wra = { ok: now }; }
   else if (got.wra) src.wra = Object.assign({}, src.wra || {}, { err: got.wra.err || 'fail', errAt: now });
-  return { v: 1, alert: !!alertOn, st, sn, src, stats: p.stats || { days: {} } };
+  return { v: 1, alert: !!alertOn, st, sn, tw, src, stats: p.stats || { days: {} } };
 }
 // 只記錄不提醒（觀察期）：這一輪「如果現在有司機在每個車行地下道旁邊，會不會提醒」
 function rainWouldAlert(doc, now, under = RAIN_UNDERPASS) {
@@ -129,7 +150,7 @@ function rainStatsAdd(doc, now) {
 // 給 App 的（不含統計）
 function rainReply(doc, now) {
   if (!doc) return { ok: true, v: 1, alert: false, st: [], sn: [], src: {}, t: now };
-  return { ok: true, v: 1, alert: !!doc.alert, st: doc.st || [], sn: doc.sn || [], src: doc.src || {}, t: now };
+  return { ok: true, v: 1, alert: !!doc.alert, st: doc.st || [], sn: doc.sn || [], tw: doc.tw || [], src: doc.src || {}, t: now };
 }
 async function getJson(url, ms) {
   const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
@@ -152,14 +173,14 @@ async function rainRound(env, now, deps = {}) {
   if (env.CWA_KEY) {
     const r = await fetchJson(CWA_URL + '?Authorization=' + encodeURIComponent(env.CWA_KEY) + '&format=JSON', RAIN_TIMEOUT_MS);
     const list = r.json ? parseCwa(r.json) : null;
-    got.cwa = list ? { list } : { err: r.err || 'format' };
+    got.cwa = list ? { list, towns: rainTowns(r.json) } : { err: r.err || 'format' };
   } else got.cwa = { err: 'nokey' };
   const w = await fetchJson(WRA_LATEST_URL, RAIN_TIMEOUT_MS);
   const wl = w.json ? parseWraLatest(w.json) : null;
   got.wra = wl ? { list: wl } : { err: w.err || 'format' };
   const doc = rainDoc(prev, got, now, rainOn(env.RAIN_ALERT_ON));
-  const before = prev ? JSON.stringify({ a: prev.alert, st: prev.st, sn: prev.sn, e: [prev.src && prev.src.cwa && prev.src.cwa.err, prev.src && prev.src.wra && prev.src.wra.err] }) : '';
-  const after = JSON.stringify({ a: doc.alert, st: doc.st, sn: doc.sn, e: [doc.src.cwa && doc.src.cwa.err, doc.src.wra && doc.src.wra.err] });
+  const before = prev ? JSON.stringify({ a: prev.alert, st: prev.st, sn: prev.sn, tw: prev.tw || [], e: [prev.src && prev.src.cwa && prev.src.cwa.err, prev.src && prev.src.wra && prev.src.wra.err] }) : '';
+  const after = JSON.stringify({ a: doc.alert, st: doc.st, sn: doc.sn, tw: doc.tw, e: [doc.src.cwa && doc.src.cwa.err, doc.src.wra && doc.src.wra.err] });
   const s = rainStatsAdd(doc, now);
   let wrote = false;
   // 沒下雨、沒變：不寫（只有統計的輪數加 1 不值得一次寫入；跨日第一輪照寫，讓統計看得到「這天有跑」）
