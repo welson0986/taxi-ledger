@@ -1,6 +1,6 @@
 {
  "schema": 1,
- "version": "2026.12.28-tpepark-live",
+ "version": "2026.12.29-fuelfix-live",
  "generated": "2026-12-23",
  "files": {
   "park": {
@@ -12,9 +12,9 @@
   },
   "fuel": {
    "file": "fuel.json",
-   "bytes": 698364,
-   "gzip": 88466,
-   "sha256": "01628dfb000813d1eab3a27a2cc13a40e7135f989476ba2b9607ef0b61e5bb3b",
+   "bytes": 698420,
+   "gzip": 88493,
+   "sha256": "a17025ce560bf0366227194b68c4b85ad2a2c79ea483e9121041225afb01b83c",
    "count": 1996
   },
   "toilet": {
