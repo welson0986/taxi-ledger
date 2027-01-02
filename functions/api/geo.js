@@ -4,7 +4,7 @@
 // 跑車人生 熱區地名查詢（Cloudflare Pages Functions）
 // 網址：https://app.realway.com.tw/api/geo?k=25.04,121.51|25.05,121.52（一次最多 20 格；格子 key＝約 1 公里格子的中心點）
 // 只讀 KV 快取、只登記「待查」，自己不連 OpenStreetMap（Pages Function 沒辦法保證全體合計每秒 1 次）。
-// 真正去問 OSM 的只有排程 Worker（paoche-roads-worker 的 /geo，每 3 分鐘一輪、每筆隔 1.15 秒、自訂 User-Agent）。
+// 真正去問 OSM 的只有排程 Worker（paoche-roads-worker 的 /geo，每 3 分鐘一輪、每輪最多 4 筆、一天最多 500 筆、每筆隔 1.15 秒、自訂 User-Agent 附聯絡信箱；12/15 照 Nominatim 政策調整）。
 // 回應：{ok:true, names:{key:地名}, none:[查過沒有名稱的 key], wait:[還在排隊的 key]}；遠端關閉時 {ok:true, off:true}。
 // App 只送格子 key（不是實際上車位置），不送帳本、不送任何裝置編號。遠端關閉：KV 鍵 geo:off 設成 1。
 // 需要的設定：KV 綁定 ROADS_KV（跟 /api/roads 同一個）。
@@ -26,13 +26,14 @@ const GEO_PEND_KEY = 'geo:pend:v1';       // { v:1, q:{ key:{ t:登記時間, a:
 const GEO_ASK_KEY = 'geo:ask:v1';         // /api/geo 寫：{ v:1, days:{ 日期:{ r:請求, h:命中, m:沒命中, n:查過但沒有名稱 } } }
 const GEO_OSM_KEY = 'geo:osm:v1';         // 排程寫：{ v:1, runUntil, backoffUntil, last, days:{ 日期:{ q, ok, empty, fail, w } } }
 const GEO_NAME_KEY = k => 'geo:n:' + k;   // { n:地名（空字串＝OSM 查過沒有名稱）, t:查詢時間 }
-const GEO_UA = 'paoche-ledger/1.0 (+https://app.realway.com.tw/privacy.html)';
+const GEO_UA = 'paoche-ledger/1.0 (+https://app.realway.com.tw/privacy.html; support@realway.com.tw)';   // 12/15：照 Nominatim 政策附聯絡信箱
 const GEO_MAX_ASK = 20;            // 手機一次最多問幾格
 const GEO_PEND_MAX = 400;          // 待查清單上限（滿了新的先不收，手機之後會再問）
 const GEO_NEW_MAX = 5;             // 每次請求最多新增幾格進待查（C3-06：有人用程式一直送新格子也灌不滿清單；其餘照樣回在 wait，手機約 90 秒後再問）
-const GEO_ROUND_MAX = 25;          // 排程每輪最多查幾筆
+const GEO_ROUND_MAX = 4;           // 排程每輪最多查幾筆（12/15：Nominatim 政策「定時執行的程式每分鐘最多 4 次」；排程每 3 分鐘一輪，等於平均每分鐘不到 1.4 次）
 const GEO_GAP_MS = 1150;           // 相鄰兩次對 OSM 的請求至少隔這麼久（官方上限 1 次／秒）
-const GEO_DAY_CAP = 1500;          // 一天最多對 OSM 查幾筆（也限制 KV 寫入）
+const GEO_DAY_CAP = 500;           // 一天最多對 OSM 查幾筆（也限制 KV 寫入；12/15 從 1500 降到 500）
+const GEO_NEW_DAY_MAX = 600;       // 全體一天最多新增幾格進待查（12/15：防止有人用程式一直送新格子，讓我們替他整片掃格子）
 const GEO_TRY_MAX = 4;             // 同一格失敗幾次就先放棄（記成「查不到」一小時）
 const GEO_NAME_TTL = 365 * 86400;  // 有名稱的快取保留一年（OSM 要求要快取，也讓名稱慢慢更新）
 const GEO_EMPTY_TTL = 14 * 86400;  // 「查過沒有名稱」保留兩週
@@ -91,10 +92,12 @@ async function geoAsk(kv, keys, now) {
     try { pend = await kv.get(GEO_PEND_KEY, 'json'); } catch (e) {}
     if (!pend || pend.v !== 1 || !pend.q) pend = { v: 1, q: {} };
     let added = 0;
+    const today = geoDay(now);
+    if (pend.d !== today) { pend.d = today; pend.n = 0; }   // 今天已經新增了幾格（存在同一個待查 JSON，不多寫 KV）
     for (const k of miss) {
       if (pend.q[k]) continue;   // 已經在待查的不算在 GEO_NEW_MAX 裡
-      if (added >= GEO_NEW_MAX || Object.keys(pend.q).length >= GEO_PEND_MAX) break;
-      pend.q[k] = { t: now, a: 0 }; added++;
+      if (added >= GEO_NEW_MAX || Object.keys(pend.q).length >= GEO_PEND_MAX || (pend.n || 0) >= GEO_NEW_DAY_MAX) break;
+      pend.q[k] = { t: now, a: 0 }; added++; pend.n = (pend.n || 0) + 1;
     }
     if (added) { try { await kv.put(GEO_PEND_KEY, JSON.stringify(pend)); } catch (e) {} }   // 只有真的有新格子才寫
   }
@@ -228,7 +231,7 @@ async function geoStats(kv, now) {
 //   一律「放行優先」：沒綁定、小 Worker 壞了、0.3 秒沒回 → 照常服務，路況不會因為限速停掉。
 //
 // 二、統計頁密碼鎖定（只有 /api/roads-stats）：同一來源 10 分鐘內密碼錯 3 次 → 鎖 15 分鐘（鎖定期間連正確密碼也回 429）。
-//   用 KV（ROADS_KV）記：只有「輸錯」才寫，鎖住後不再寫，所以一個來源每 15 分鐘最多寫 3 次。依來源分開算，別人亂試不會鎖到 Welson。
+//   用 KV（ROADS_KV）記：只有「輸錯」才寫，鎖住後不再寫，所以一個來源每 15 分鐘最多寫 3 次。依來源分開算，別人亂試不會鎖到 owner。
 //
 // 「來源」＝CF-Connecting-IP；IPv6 用前 64 位元（同一台手機會換後半段）。IP 不存原文：
 //   限速用一般雜湊；鎖定用「統計頁密碼＋IP」雜湊（沒有密碼就算不回 IP），KV 鍵 stats:lock:v1:<雜湊>，到期自動刪除。
@@ -305,7 +308,7 @@ async function lockClear(kv, tag, rec) {
 const lockMinutes = (u, now) => Math.max(1, Math.ceil((u - now) / 60000));
 
 // ===== 主程式 =====
-const ORIGINS = ['https://app.realway.com.tw', 'https://welson0986.github.io', 'https://localhost', 'capacitor://localhost', 'http://localhost'];
+const ORIGINS = ['https://app.realway.com.tw', 'https://welson0986.github.io', 'https://localhost', 'capacitor://localhost'];
 
 function cors(req) {
   const o = req.headers.get('Origin');

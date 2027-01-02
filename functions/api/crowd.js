@@ -229,7 +229,9 @@ async function askRevenueCat(env, uid, now) {
 
 // 查這個編號現在有沒有有效的 VIP（含快取）。
 // opt.src：來源代號（雜湊過的 IP，給防亂猜用）；opt.base：快取用的網址開頭。
+// opt.askMax（推播登記才帶）：同一來源同時最多幾個還在等 RevenueCat，超過回 busy（擋「一次並排送很多個」）。
 // 回 {state:'vip'|'none'|'busy'|'error', why?, cached?, until?}（until＝VIP 到期毫秒，null＝沒有到期時間；推播用來限制通知到幾點）
+const crowdAsking = new Map();   // 來源 → 現在幾個在問
 async function checkVip(env, uid, now, opt) {
   opt = opt || {};
   if (crowdConfigProblem(env)) return { state: 'error', why: 'config' };
@@ -241,7 +243,14 @@ async function checkVip(env, uid, now, opt) {
   const missKey = opt.src ? 'miss:' + opt.src : '';
   const miss = missKey ? (await cache.get(missKey)) : null;
   if (miss && miss.n >= CROWD_MISS_MAX) return { state: 'busy' };
-  const r = await askRevenueCat(env, uid, now);
+  let r;
+  if (missKey && opt.askMax) {
+    const q = crowdAsking.get(opt.src) || 0;
+    if (q >= opt.askMax) return { state: 'busy' };
+    crowdAsking.set(opt.src, q + 1);
+    try { r = await askRevenueCat(env, uid, now); }
+    finally { const n = (crowdAsking.get(opt.src) || 1) - 1; if (n > 0) crowdAsking.set(opt.src, n); else crowdAsking.delete(opt.src); }
+  } else r = await askRevenueCat(env, uid, now);
   if (r.state === 'vip') {
     const ttl = r.until == null ? CROWD_OK_TTL_S : Math.min(CROWD_OK_TTL_S, Math.floor((r.until - now) / 1000));
     if (ttl >= 1) await cache.put('ent:' + h, { s: 'vip', u: r.until }, ttl);
@@ -250,7 +259,8 @@ async function checkVip(env, uid, now, opt) {
   if (r.state === 'none') {
     await cache.put('ent:' + h, { s: 'none' }, CROWD_NONE_TTL_S);
     if (missKey) {
-      const n = (miss && miss.n || 0) + 1, t0 = miss && miss.t0 || now;
+      const cur = opt.askMax ? (await cache.get(missKey)) || miss : miss;   // 並排問的：重讀一次再加，才不會少算
+      const n = (cur && cur.n || 0) + 1, t0 = cur && cur.t0 || now;
       const left = Math.max(1, Math.ceil((t0 + CROWD_MISS_WINDOW_S * 1000 - now) / 1000));
       await cache.put(missKey, { n, t0 }, left);
     }

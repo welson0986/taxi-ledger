@@ -3,49 +3,47 @@
 
 // 跑車人生 本週油價中繼（Cloudflare Pages Functions，更新二 G15）
 // 網址：https://app.realway.com.tw/api/fuel（App 只送空的 GET：沒有參數、不帶使用者編號、credentials:'omit'）
-// 回應：{ok:true, brands:[{k:'cpc', ok:true, eff, p:{92,95,98,d}, prevEff, prev, lpg, lpgEff, checked, stale, upcoming?}, {k:'npc',…}, {k:'fpcc', ok:true, eff:'…T01:00',…（台塑：經濟部能源署）}, …]}
-//       遠端關閉時 {ok:true, off:true}（App 收掉油價卡）。全部是公開資料。
+// 回應：{ok:true, brands:[{k:'cpc', ok:true, eff, p:{92,95,98,d}, prevEff, prev, lpg, lpgEff, checked, stale, upcoming?}, {k:'fpcc', ok:true, eff:'…T01:00',…（台塑：經濟部能源署）}, …]}
+//       遠端關閉時 {ok:true, off:true}（App 收掉油價卡）。全部是公開資料。12/16 起沒有全國（不讀、不回）。
 // 只回 KV 裡的（推播排程照時間表讀來源、寫 KV，見 relay/lib/fuel.js 的 fuelReadPlan）；Cloudflare 快取 1 小時。
-// KV 裡完全沒有某一家時才自己去讀那一家（一台機器一小時最多一次；全國只在公告時段）。
+// KV 裡完全沒有某一家時才自己去讀那一家（一台機器一小時最多一次）。
 // 需要的設定：KV 綁定 ROADS_KV（跟其他中繼同一個）；Service binding RATE_LIMITER（同一來源 10 秒超過 50 次回 429，沒綁定就不限速）。
-// 遠端關閉：KV fuel:off＝1 全部關；fuel:off:npc＝1 只關全國。
+// 遠端關閉：KV fuel:off＝1 全部關。
 
 // ===== 本週油價（relay/lib/fuel.js，更新二 G15，2026-12-14 規格 v3 第 4 節）=====
 // 給兩個地方共用：
 //   - 推播排程（relay/lib/fuel_push.js，paoche-roads-worker 的 /fuel）：**只有它照時間表去讀來源**（2026-12-15 改，見 fuelReadPlan）：
-//       公告時段（週六 10:00～週一 02:00，台灣時間）：中油、能源署（台塑）每 15 分鐘；全國每 30 分鐘（整點、半點）。
-//       平日（其他時間）：中油、能源署每天只在 08:00 那輪讀一次；全國完全不讀（沿用上一筆）。
+//       公告時段（週六 10:00～週一 02:00，台灣時間）：中油、能源署（台塑）每 15 分鐘。
+//       平日（其他時間）：中油、能源署每天只在 08:00 那輪讀一次。
 //       排程叫 /fuel 的時間沒變（公告時段每 15 分鐘、其他時間每小時整點），不讀來源的那幾輪只看 KV、照常發油價通知。
 //   - Pages 中繼 /api/fuel（relay/src/pages_fuel.js）：App 打開支出頁、加油視窗時來問（Cloudflare 快取 1 小時）。只回 KV 裡的；
-//       只有 KV 裡完全沒有那一家時才自己去讀（一台機器一小時最多一次；全國只在公告時段），平常不碰來源。
+//       只有 KV 裡完全沒有那一家時才自己去讀（一台機器一小時最多一次），平常不碰來源。
 // 讀到的價錢都寫進同一個 KV 鍵 fuel:v2（只有「生效日變新」「同一週價錢更正」「錯誤種類改變或隔 1 小時」才寫）。
 // 讀哪幾家（12/14 查證）：
 //   - 中油 cpc：政府開放資料 JSON（失敗改 XML）；車用瓦斯另一份開放資料。
-//   - 全國 npc：官網「今日油價」一般網頁（不是開放資料；只在公告時段每 30 分鐘讀；帶我們自己的程式名稱；對方要求就用 fuel:off:npc 關）。
-//     平日沒讀就沿用上一筆，不標尚待更新；生效滿 7 天還沒有新的一週才標（跟台塑一樣）。
+//   - 全國（2026-12-16 拿掉）：對方 12/15 回信不同意引用，老闆 12/16 決定更新二把全國整個拿掉：伺服器不再讀全國的網站、
+//     回給 App 的品牌清單沒有全國（舊的 KV 裡如果還有全國那一份，排程下一次寫 KV 時順便刪掉）。
 //   - 台塑 fpcc（2026-12-15 改）：台塑官網擋程式，改讀經濟部能源署「油價資訊管理與分析系統」的「汽柴油參考零售價」
 //     （網頁 www2.moeaea.gov.tw 的 oil111/Gasoline/RetailPrice，網頁自己 POST /load 拿 JSON；政府網站資料開放宣告：無償、可商業加值、
 //     不會撤回，要註明出處，App 標示「台塑石化參考價（資料來源：經濟部能源署）」）。只採「施行時間 1 時、施行日期最新那一週」的台塑那四格；
-//     讀不到就沿用上一筆、標示尚待更新（stale），絕不拿全國或中油的數字充台塑。同一份裡的中油數字只拿來跟中油開放資料核對（不一致記在
+//     讀不到就沿用上一筆、標示尚待更新（stale），絕不拿中油的數字充台塑。同一份裡的中油數字只拿來跟中油開放資料核對（不一致記在
 //     doc.cpcChk），不取代中油來源。讀的頻率跟中油同一套（見上面排程）。
 //   - 台亞 taiya／福懋 ftc／統一精工 smile（沒找到公開油價）：不讀，回 ok:false＋原因。
 // 退路一（中油官網新聞稿 JSON）：12/19～12/21 實測後才決定要不要用，變數 FUEL_NEWS_ON="1" 才讀（預設不讀）。
-// 遠端關閉：KV fuel:off＝1 全部關（App 收掉油價卡）；fuel:off:npc＝1 只關全國。
+// 遠端關閉：KV fuel:off＝1 全部關（App 收掉油價卡）。
 // 這支不需要路況共用核心（roads_core.js）：所有名稱都加 fuel／FUEL_ 開頭，跟其他共用程式放在同一個檔案也不會撞名。
 
 const FUEL_KEY = 'fuel:v2';
 const FUEL_OFF_KEY = 'fuel:off';
-const FUEL_OFF_NPC_KEY = 'fuel:off:npc';
-const FUEL_BRANDS = ['cpc', 'npc', 'fpcc', 'taiya', 'ftc', 'smile'];   // 回給 App 的順序固定
-const FUEL_READ = ['cpc', 'npc', 'fpcc'];                                  // 讀得到的（台塑 12/15 起從能源署讀）
-const FUEL_NAMES = { cpc: '中油', npc: '全國', fpcc: '台塑', taiya: '台亞', ftc: '福懋', smile: '統一精工' };
+const FUEL_BRANDS = ['cpc', 'fpcc', 'taiya', 'ftc', 'smile'];   // 回給 App 的順序固定（12/16 起沒有全國）
+const FUEL_READ = ['cpc', 'fpcc'];                                  // 讀得到的（台塑 12/15 起從能源署讀）
+const FUEL_NAMES = { cpc: '中油', fpcc: '台塑', taiya: '台亞', ftc: '福懋', smile: '統一精工' };
 const FUEL_WHY = { taiya: 'nosrc', ftc: 'nosrc', smile: 'nosrc' };
 const FUEL_GRADES = ['92', '95', '98', 'd'];
 const FUEL_UA = 'PaocheFuel/1.0 (+https://app.realway.com.tw)';
 const FUEL_TIMEOUT_MS = 8000;
 const FUEL_H = 3600000;
 const FUEL_DAY = 86400000;
-const FUEL_NPC_GAP = FUEL_H;          // Pages 那邊 KV 沒有全國時：一台機器一小時最多讀一次（而且只在公告時段）
 const FUEL_CPC_GAP = FUEL_H;          // Pages 那邊 KV 沒有中油時：一台機器一小時最多讀一次
 const FUEL_FPCC_GAP = FUEL_H;         // Pages 那邊 KV 沒有台塑時：跟中油一樣
 const FUEL_DAILY_AT = 8;              // 平日中油、能源署只在 08:00 那輪讀（台灣時間）
@@ -56,14 +54,13 @@ const FUEL_MIN_P = 10, FUEL_MAX_P = 80;
 const CPC_JSON_URL = 'https://vipmbr.cpc.com.tw/opendata/mainprodlistprice';
 const CPC_XML_URL = 'https://vipmbr.cpc.com.tw/CPCSTN/ListPriceWebService.asmx/getCPCMainProdListPrice_XML';
 const CPC_LPG_URL = 'https://vipmbr.cpc.com.tw/openData/LPGListPrice';
-const NPC_URL = 'https://www.npcgas.com.tw/Consultant/Oil';
 const CPC_NEWS_URL = 'https://www-siteapi.cpc.com.tw/1/News2/26?handler=OpenDataJSON';
 const MOEAEA_URL = 'https://www2.moeaea.gov.tw/oil111/Gasoline/RetailPrice/load';
 const FPCC_HOUR = 1;                  // 台塑每週一 01:00 施行；能源署那筆的施行時間不是 1 時就不採
 
 // 這台機器上的記憶（不寫 KV）：上次去各家讀的時間、上次成功確認的時間
-let fuelMem = { cpcAt: 0, npcAt: 0, fpccAt: 0, lpgAt: 0, checked: {} };
-function fuelResetMem() { fuelMem = { cpcAt: 0, npcAt: 0, fpccAt: 0, lpgAt: 0, checked: {} }; }
+let fuelMem = { cpcAt: 0, fpccAt: 0, lpgAt: 0, checked: {} };
+function fuelResetMem() { fuelMem = { cpcAt: 0, fpccAt: 0, lpgAt: 0, checked: {} }; }
 
 // ---------- 小工具 ----------
 async function fuelGet(url, ms) {
@@ -86,13 +83,13 @@ function fuelDense(ms) {
   return (dow === 6 && h >= 10) || dow === 0 || (dow === 1 && h < 2);
 }
 // 排程這一輪（叫的時間是 15 分鐘的倍數）要讀哪幾家：
-//   公告時段：中油、能源署每輪；全國只在整點、半點那輪（每 30 分鐘）
-//   平日：中油、能源署只在 08:00～08:14 那輪；全國不讀
+//   公告時段：中油、能源署每輪
+//   平日：中油、能源署只在 08:00～08:14 那輪
 function fuelReadPlan(ms) {
   const d = new Date(ms + 8 * FUEL_H), h = d.getUTCHours(), m = d.getUTCMinutes();
-  if (fuelDense(ms)) return { cpc: true, fpcc: true, npc: m % 30 < 15 };
+  if (fuelDense(ms)) return { cpc: true, fpcc: true };
   const daily = h === FUEL_DAILY_AT && m < 15;
-  return { cpc: daily, fpcc: daily, npc: false };
+  return { cpc: daily, fpcc: daily };
 }
 // 民國年 7 位數 '1151214' → '2026-12-14'；其他格式 → null
 function fuelRoc(s) {
@@ -115,7 +112,7 @@ function fuelNum(v) { const n = typeof v === 'number' ? v : parseFloat(String(v 
 function fuelSameP(a, b) { return !!a && !!b && FUEL_GRADES.every(g => a[g] === b[g]); }
 function fuelJump(a, b) { return !!a && !!b && FUEL_GRADES.some(g => Math.abs((a[g] || 0) - (b[g] || 0)) > FUEL_JUMP + 1e-9); }
 function fuelFail(why) { return { ok: false, why }; }
-// HTML 實體（全國網頁的日期是 &#x5E74; 這種）
+// HTML 實體（中油 XML、新聞稿裡的 &#x5E74; 這種）
 function fuelUnent(s) {
   return String(s || '').replace(/&#x([0-9a-f]+);/gi, (m, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (m, d) => String.fromCodePoint(+d))
     .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
@@ -170,45 +167,6 @@ function parseCpcLpg(rows) {
     return { lpg: v, lpgEff: d };
   }
   return null;
-}
-
-// ---------- 全國（官網今日油價網頁）----------
-// 四個 <span class="price">，前面最近的那個 <span>名稱</span> 要各自對到「92無鉛」「95+無鉛」「98無鉛」「超級柴油」（對不上就當失敗，不靠順序猜）
-function npcGrade(name) {
-  const n = String(name || '').replace(/\s+/g, '');
-  if (/^92無鉛/.test(n)) return '92';
-  if (/^95\+?無鉛/.test(n)) return '95';
-  if (/^98無鉛/.test(n)) return '98';
-  if (/^超級柴油/.test(n)) return 'd';
-  return null;
-}
-function parseNpc(html, now) {
-  const s = fuelUnent(html);
-  if (/安全驗證|正在驗證您的瀏覽器|captcha|cf-chl/i.test(s)) return fuelFail('blocked');
-  const at = s.indexOf('今日油價');
-  if (at < 0) return fuelFail('format');
-  const body = s.slice(at);
-  const re = /class="price"\s*>\s*([0-9.]+)\s*</g;
-  const p = {};
-  let m, n = 0;
-  while ((m = re.exec(body)) && n < 4) {
-    n++;
-    const before = body.slice(Math.max(0, m.index - 600), m.index);
-    const spans = before.match(/<span[^>]*>([^<]{1,20})<\/span>/g) || [];
-    const last = spans.length ? spans[spans.length - 1].replace(/<[^>]*>/g, '') : '';
-    const g = npcGrade(last);
-    if (!g || p[g] != null) return fuelFail('name');
-    p[g] = fuelNum(m[1]);
-  }
-  if (!FUEL_GRADES.every(g => p[g] != null)) return fuelFail('missing');
-  if (!FUEL_GRADES.every(g => fuelPriceOk(p[g]))) return fuelFail('price');
-  const d = body.match(/(\d{4})年(\d{1,2})月(\d{1,2})日\s*(\d{1,2})點(\d{1,2})分\s*實行/);
-  if (!d) return fuelFail('date');
-  const pad = x => String(x).padStart(2, '0');
-  const eff = d[1] + '-' + pad(d[2]) + '-' + pad(d[3]) + 'T' + pad(d[4]) + ':' + pad(d[5]);
-  if (!isFinite(fuelEffMs(eff)) || +d[4] > 23 || +d[5] > 59) return fuelFail('date');
-  if (!fuelEffOk(eff, now)) return fuelFail('daterange');
-  return { ok: true, eff, p, src: 'web' };
 }
 
 // ---------- 台塑（經濟部能源署 汽柴油參考零售價）----------
@@ -340,13 +298,6 @@ async function fuelReadCpc(now) {
 async function fuelReadLpg() {
   try { return parseCpcLpg(await fuelJson(CPC_LPG_URL)); } catch (e) { return null; }
 }
-async function fuelReadNpc(now) {
-  try {
-    const r = await fuelGet(NPC_URL);
-    if (!r.ok) return fuelFail('http ' + r.status);
-    return parseNpc(await r.text(), now);
-  } catch (e) { return fuelFail(fuelErrText(e)); }
-}
 // 只讀最近四週＋往後十天（量小；新的一週不管是公告當天還是生效後才放上去都讀得到）
 function fuelMoeaeaRange(now) {
   const f = ms => fuelTwDay(ms).replace(/-/g, '/');
@@ -367,34 +318,33 @@ async function fuelReadNews(now) {
 
 // ---------- 讀一輪 ----------
 // opts.force：排程那邊（照自己的時間表，不受一台機器一小時一次限制）
-// 回 {off} 或 {doc, offNpc, wrote, errs}
+// 回 {off} 或 {doc, wrote, errs}
 // 只讀 KV、不抓上游（油價通知沒發完、下一分鐘接著發時用；relay/lib/fuel_push.js 的 fuelMore）
 async function fuelLoad(env) {
   const kv = env.ROADS_KV;
-  let off = null, offNpc = null, doc = null;
+  let off = null, doc = null;
   try { off = await kv.get(FUEL_OFF_KEY); } catch (e) {}
   if (String(off || '').trim() === '1') return { off: true };
-  try { offNpc = await kv.get(FUEL_OFF_NPC_KEY); } catch (e) {}
   try { doc = await kv.get(FUEL_KEY, 'json'); } catch (e) {}
-  return { doc: doc && typeof doc === 'object' ? doc : {}, offNpc: String(offNpc || '').trim() === '1', errs: {} };
+  return { doc: doc && typeof doc === 'object' ? doc : {}, errs: {} };
 }
 async function fuelRefresh(env, now, opts) {
   opts = opts || {};
   const kv = env.ROADS_KV;
-  let off = null, offNpc = null, doc = null;
+  let off = null, doc = null;
   try { off = await kv.get(FUEL_OFF_KEY); } catch (e) {}
   if (String(off || '').trim() === '1') return { off: true };
-  try { offNpc = await kv.get(FUEL_OFF_NPC_KEY); } catch (e) {}
   try { doc = await kv.get(FUEL_KEY, 'json'); } catch (e) {}
   if (!doc || typeof doc !== 'object') doc = {};
-  offNpc = String(offNpc || '').trim() === '1';
   const cpc = doc.cpc || (doc.cpc = { cur: null, prev: null });
-  const npc = doc.npc || (doc.npc = { cur: null, prev: null });
   const fpcc = doc.fpcc || (doc.fpcc = { cur: null, prev: null });
   let dirty = false;
+  // 12/16 起不用全國：舊的 KV 裡還留著全國那一份的話刪掉。排程那邊刪了就寫回（只會發生一次）；
+  // Pages 那邊不為了這個多寫 KV（免得多台機器拿舊的一份蓋掉排程剛寫的），等它本來就要寫時順便帶走
+  if (doc.npc) { delete doc.npc; if (opts.read || opts.force) dirty = true; }
   const errs = {};
-  // 這次要讀哪幾家：force＝全部（測試、手動）；read＝排程照 fuelReadPlan 給的；都沒給（Pages）＝KV 裡沒有那一家才讀（一台機器一小時最多一次，全國只在公告時段）
-  const want = (k, b, at, gap) => opts.force ? true : opts.read ? !!opts.read[k] : (!b.cur && now - at >= gap && (k !== 'npc' || fuelDense(now)));
+  // 這次要讀哪幾家：force＝全部（測試、手動）；read＝排程照 fuelReadPlan 給的；都沒給（Pages）＝KV 裡沒有那一家才讀（一台機器一小時最多一次）
+  const want = (k, b, at, gap) => opts.force ? true : opts.read ? !!opts.read[k] : (!b.cur && now - at >= gap);
   const apply = (b, k, got) => {
     if (got.ok) {
       const m = fuelMerge(b, got, now);
@@ -425,11 +375,6 @@ async function fuelRefresh(env, now, opts) {
       if (n.ok && (!cpc.cur || n.eff > cpc.cur.eff)) apply(cpc, 'cpc', n);
     }
   }
-  // 全國
-  if (!offNpc && want('npc', npc, fuelMem.npcAt, FUEL_NPC_GAP)) {
-    fuelMem.npcAt = now;
-    apply(npc, 'npc', await fuelReadNpc(now));
-  }
   // 台塑（能源署）：讀不到就沿用上一筆（cur 不動、記錯誤 → App 標尚待更新）；中油那四格只拿來核對
   if (want('fpcc', fpcc, fuelMem.fpccAt, FUEL_FPCC_GAP)) {
     fuelMem.fpccAt = now;
@@ -445,13 +390,12 @@ async function fuelRefresh(env, now, opts) {
   if (dirty) {
     try { await kv.put(FUEL_KEY, JSON.stringify(doc)); wrote = true; } catch (e) { errs.kv = 'put'; }
   }
-  return { doc, offNpc, wrote, errs };
+  return { doc, wrote, errs };
 }
 
 // ---------- 回給 App（4-4）----------
-function fuelBrand(doc, k, now, offNpc) {
+function fuelBrand(doc, k, now) {
   if (FUEL_WHY[k]) return { k, name: FUEL_NAMES[k], ok: false, why: FUEL_WHY[k] };
-  if (k === 'npc' && offNpc) return { k, name: FUEL_NAMES[k], ok: false, why: 'off' };
   const b = doc && doc[k];
   if (!b || !b.cur) return { k, name: FUEL_NAMES[k], ok: false, why: 'down' };
   const o = { k, name: FUEL_NAMES[k], ok: true, eff: b.cur.eff, p: b.cur.p };
@@ -460,14 +404,15 @@ function fuelBrand(doc, k, now, offNpc) {
   o.checked = Math.max(b.checked || 0, fuelMem.checked[k] || 0) || null;
   // 尚待更新（App 照樣顯示上一筆）：
   //   中油、台塑：最近一次讀失敗就標；台塑另外「新的一週該生效了（上一筆生效滿 7 天）還沒讀到」也標。
-  //   全國（2026-12-15 改）：平日不讀，沿用上一筆不算；只有生效滿 7 天還沒有新的一週才標（最近一次讀失敗不標）。
   const old7 = now >= fuelEffMs(b.cur.eff) + 7 * FUEL_DAY;
-  o.stale = k === 'npc' ? old7 : (!!b.err && b.err !== 'newsdiff') || (k === 'fpcc' && old7);
+  o.stale = (!!b.err && b.err !== 'newsdiff') || (k === 'fpcc' && old7);
   if (fuelEffMs(b.cur.eff) > now) o.upcoming = true;
   return o;
 }
-function fuelReply(doc, now, offNpc) {
-  return { ok: true, brands: FUEL_BRANDS.map(k => fuelBrand(doc, k, now, offNpc)) };
+// 回給 App 的品牌清單（12/16 起沒有全國：舊版 App 對沒列出的品牌本來就當「沒有資料」，不顯示、不報錯；
+// 估價時全國的站改用中油牌價——舊版本來讀不到全國時就是這樣退回）
+function fuelReply(doc, now) {
+  return { ok: true, brands: FUEL_BRANDS.map(k => fuelBrand(doc, k, now)) };
 }
 
 // ===== 程式內限速＋統計頁密碼鎖定（relay/lib/ratelimit.js，2026-11-25）=====
@@ -481,7 +426,7 @@ function fuelReply(doc, now, offNpc) {
 //   一律「放行優先」：沒綁定、小 Worker 壞了、0.3 秒沒回 → 照常服務，路況不會因為限速停掉。
 //
 // 二、統計頁密碼鎖定（只有 /api/roads-stats）：同一來源 10 分鐘內密碼錯 3 次 → 鎖 15 分鐘（鎖定期間連正確密碼也回 429）。
-//   用 KV（ROADS_KV）記：只有「輸錯」才寫，鎖住後不再寫，所以一個來源每 15 分鐘最多寫 3 次。依來源分開算，別人亂試不會鎖到 Welson。
+//   用 KV（ROADS_KV）記：只有「輸錯」才寫，鎖住後不再寫，所以一個來源每 15 分鐘最多寫 3 次。依來源分開算，別人亂試不會鎖到 owner。
 //
 // 「來源」＝CF-Connecting-IP；IPv6 用前 64 位元（同一台手機會換後半段）。IP 不存原文：
 //   限速用一般雜湊；鎖定用「統計頁密碼＋IP」雜湊（沒有密碼就算不回 IP），KV 鍵 stats:lock:v1:<雜湊>，到期自動刪除。
@@ -558,8 +503,8 @@ async function lockClear(kv, tag, rec) {
 const lockMinutes = (u, now) => Math.max(1, Math.ceil((u - now) / 60000));
 
 // ===== 主程式 =====
-const ORIGINS = ['https://app.realway.com.tw', 'https://welson0986.github.io', 'https://localhost', 'capacitor://localhost', 'http://localhost'];
-const CACHE_KEY = 'https://fuel-relay.cache/v2';
+const ORIGINS = ['https://app.realway.com.tw', 'https://welson0986.github.io', 'https://localhost', 'capacitor://localhost'];
+const CACHE_KEY = 'https://fuel-relay.cache/v3';   // 12/16 拿掉全國時從 v2 換成 v3：部署後不會再從快取回出帶全國的舊回應
 const CACHE_S = 3600;
 
 function cors(req) {
@@ -584,7 +529,7 @@ export async function onRequest(context) {
   }
   const now = Date.now();
   const r = await fuelRefresh(env, now, {});
-  const body = JSON.stringify(r.off ? { ok: true, off: true } : fuelReply(r.doc, now, r.offNpc));
+  const body = JSON.stringify(r.off ? { ok: true, off: true } : fuelReply(r.doc, now));
   if (cache) {
     const put = cache.put(CACHE_KEY, new Response(body, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'max-age=' + CACHE_S } })).catch(() => {});
     if (context.waitUntil) context.waitUntil(put);

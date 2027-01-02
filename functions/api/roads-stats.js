@@ -2,7 +2,7 @@
 // 要改請改 App 倉庫 relay/src/pages_roads_stats.js 與 relay/lib/，再重新產生。
 
 // 跑車人生 路況提醒「只記錄不推播」統計頁（Cloudflare Pages Functions）
-// 網址：https://app.realway.com.tw/api/roads-stats（只給 Welson 看）
+// 網址：https://app.realway.com.tw/api/roads-stats（只給 owner 看）
 // 用瀏覽器打開會跳出帳號密碼框：帳號隨便填，密碼是 Cloudflare Secret「ROADS_STATS_KEY」。
 // 沒設定這個 Secret 時一律拒絕。加 ?format=json 回原始數字。
 // 防亂試（2026-11-25 定）：同一來源 10 分鐘內密碼錯 3 次 → 鎖 15 分鐘，鎖定期間連正確密碼也回 429；依來源分開算（KV ROADS_KV）。
@@ -92,8 +92,20 @@ function inBox(k, la, lo) { const b = CITIES[k].box; return la != null && lo != 
 // 警廣對沒辦法精確定位的通報會塞「預設座標」（例如台北 25.0911,121.5598 一個點就 70 筆、台1線起點在台北徐州路）。
 // 同一個座標（小數 4 位）被這麼多筆不同通報共用 → 當成「位置不確定」：座標不給（App 不顯示「看路況」），也不推播。
 const DEFAULT_PT_MIN = 8;
+// 固定的預設座標：國道、省道、快速道路（地區欄沒有縣市）說不清位置時，警廣每次都塞同一個點。平常會滿 8 筆，
+// 有時候當天只有幾筆就認不出來（12/28：高雄高楠公路的施工放在台1線這個點＝台北車站旁邊，那天只有 6 筆，被當成台北推出去；
+// 同一點還有花蓮、屏東、彰化的）→ 只要曾經滿 8 筆的，不管當天幾筆都算預設座標。
+// 11/19、11/21、11/24、12/28 四份實際資料比出來的；鍵是原始字串「y1,x1」，警廣每筆一字不差。
+// 台64（25.15011,121.39272）、台65（25.06619,121.43783）整條都在新北，縣市不會錯 → 不列，免得真的封路也不通知。
+const DEFAULT_PTS = [
+  '25.045685,121.51962',   // 台1線、台9線、台3線
+  '25.09108,121.5598', '24.2,120.52',   // 地區欄空白的（台北、台中）
+  '25.12263,121.73558', '25.13978,121.71526', '25.03501,121.62347', '22.680206,120.31187',   // 國道1、3、5、10號
+  '25.13779,121.37243', '24.09118,120.60324',   // 台61、74線
+  '23.21524,120.24599', '22.59802,120.34155', '23.66511,120.56926', '24.110086,121.20065'    // 台84、88、78線、台14甲
+];
 // 交通部 TDX 會轉載警廣的通報（機關代碼 A15030000H，來源寫「警廣」）：內容跟我們直接讀的警廣一樣，
-// 但沒有區名、熱心聽眾變成像官方、更新時間被刷新、座標也是預設的 → 不收（2026-11-22 Welson 同意）
+// 但沒有區名、熱心聽眾變成像官方、更新時間被刷新、座標也是預設的 → 不收（2026-11-22 owner 同意）
 const PBS_AGENCY = 'A15030000H';
 function isPbsCopy(x) { return String((x && x.EventID) || '').indexOf(PBS_AGENCY) === 0 || String((x && x.Source) || '').trim() === '警廣'; }
 /* TOWN_NAMES_START（tools/make_town_data.mjs 產生，不要手改）*/
@@ -135,7 +147,7 @@ const PLACE_WORDS = {
 };
 // 2026-11-24 中南東交流道、地標別名：只放全台確定唯一的，跟區名一樣「收也拿來排除」（寫「高科」的國1 通報不會出現在基隆、新北）
 const ALIAS_WORDS = {
-  khh: ['高科', '鼎金', '五甲', '路科'], tnn: ['大灣', '烏山頭'], chw: ['快官', '漢寶'], nto: ['霧社', '日月潭', '清境'],
+  khh: ['高科', '鼎金', '五甲', '路科', '高楠公路'], tnn: ['大灣', '烏山頭'], chw: ['快官', '漢寶'], nto: ['霧社', '日月潭', '清境'],
   pif: ['墾丁', '楓港', '大鵬灣'], ttt: ['知本'], hun: ['太魯閣', '七星潭']
 };
 // 這幾個區名（去掉「區鄉鎮」的寫法）別處也常用（新北石門 vs 花蓮台11線石門、台東成功 vs 彰化「成功至快官」、高雄橋頭 vs 一般「橋頭」、
@@ -318,6 +330,10 @@ function r5(n) { return n == null ? null : Math.round(n * 1e5) / 1e5; }
 // 只認「APP／系統／平台／資料＋測試」「測試資料／測試用／測試案件」或整段以「測試」開頭，一般施工、號誌維修不受影響
 const TEST_ITEM = /(APP|App|app|系統|平台|資料)\s*測試|測試\s*(資料|用|案件|事件|帳號)|^\s*測試/;
 function isTestItem(ar, tx) { return TEST_ITEM.test(String(ar || '')) || TEST_ITEM.test(String(tx || '')); }
+// 酒測、臨檢、攔檢的地點不給司機看（12/23）：路況裡有熱心聽眾提供的，App Store 審查指南 1.4.4 只准放執法機關公布的。
+// 「酒測值」是肇事新聞的字、「道路檢修」是施工，都照常顯示
+const CHECKPOINT_ITEM = /酒測(?!值)|臨檢|攔檢|攔查|路檢[點站勤]|酒駕\s*(?:路檢|稽查|取締)/;
+function isCheckpointItem(ar, tx) { return CHECKPOINT_ITEM.test(String(ar || '')) || CHECKPOINT_ITEM.test(String(tx || '')); }
 // 警廣的「停車場滿場通報」（11/24 紅米實測看到「長安國小地下停車場.已滿場」）：給開自用車找車位的人看的，不是路況，不給司機看
 const PARKING_FULL = /停車場.{0,30}(已|將)?滿(場|位)/;
 function isParkingFull(so, tx) { return /停車場滿場/.test(String(so || '')) || PARKING_FULL.test(String(tx || '')); }
@@ -338,6 +354,13 @@ function keepNewest(list) {
 // 預設座標：整份警廣資料裡，同一個點（小數 4 位）有 DEFAULT_PT_MIN 筆以上不同通報
 // 用原始座標字串比（預設座標每筆都一字不差；不用先轉數字，省 CPU）
 function ptKey(y, x) { return y && x ? y + ',' + x : null; }
+// 固定的預設座標（DEFAULT_PTS）：當天不到 8 筆也算；但說明有寫到台北、新北的（「台1線 新莊 全線封閉」）縣市可信，照常通知
+const FIXED_PT = {}; DEFAULT_PTS.forEach(k => { FIXED_PT[k] = 1; });
+function fixedPt(x) {
+  if (!FIXED_PT[ptKey(x.y1, x.x1)]) return false;
+  const v = scanPlace(cleanText(x.comment) + ' ' + String(x.srcdetail || ''), placeMap(SNAP_CITIES));
+  return !v || v === 'other';
+}
 // 先只數緯度（便宜），緯度夠多的才再看經度
 function defaultPoints(result) {
   const ny = new Map(), n = {}, out = {};
@@ -358,7 +381,7 @@ function parsePbs(text, now, pick, mile) {
     if (!freshItem({ ty, m }, now)) return;
     const it = { id: 'p' + x.UID, s: 'pbs', ty, la: r5(num(x.y1)), lo: r5(num(x.x1)), m: m, c: cityOfName(x.areaNm) };
     // 位置不確定：座標不給 App（qa／qo 只給篩選看範圍，回給 App 前拿掉）
-    if (dflt[ptKey(x.y1, x.x1)]) { it.uc = 1; it.qa = it.la; it.qo = it.lo; it.la = it.lo = null; const qc = DEFAULT_PT_CITY[ptKey(x.y1, x.x1)]; if (qc) it.qc = qc; }
+    if (dflt[ptKey(x.y1, x.x1)] || fixedPt(x)) { it.uc = 1; it.qa = it.la; it.qo = it.lo; it.la = it.lo = null; const qc = DEFAULT_PT_CITY[ptKey(x.y1, x.x1)]; if (qc) it.qc = qc; }
     if (mile && !it.c && String(x.areaNm || '').indexOf('國道') >= 0) {
       const p = mile(x.areaNm, x.direction, x.comment);
       if (p) { it.la = p[0]; it.lo = p[1]; it.mk = 1; delete it.uc; delete it.qa; delete it.qo; delete it.qc; }
@@ -368,7 +391,7 @@ function parsePbs(text, now, pick, mile) {
       let cs0 = null;
       if (!it.c) { it.tx = String(x.comment || ''); it.so = String(x.srcdetail || ''); cs0 = cityList(it); if (!cs0.length) return; }
       it.ar = cleanText(x.areaNm).slice(0, 60); it.tx = cleanText(x.comment); it.so = cleanText(x.srcdetail).slice(0, 40); it.di = cleanText(x.direction).slice(0, 10);
-      if (isTestItem(it.ar, it.tx) || isParkingFull(it.so, it.tx)) return;
+      if (isTestItem(it.ar, it.tx) || isCheckpointItem(it.ar, it.tx) || isParkingFull(it.so, it.tx)) return;
       it.cs = cs0 ? cityList(it).filter(k => cs0.indexOf(k) >= 0) : cityList(it);
       if (it.cs.length) list.push(it);
       return;
@@ -377,7 +400,7 @@ function parsePbs(text, now, pick, mile) {
     // 沒有縣市的先用原始文字判斷要不要（認地名不需要整理過的文字），不要的就不用整理
     if (pick && !it.c) { it.tx = String(x.comment || ''); it.so = String(x.srcdetail || ''); if (!pick(it)) return; }
     it.ar = cleanText(x.areaNm).slice(0, 60); it.tx = cleanText(x.comment); it.so = cleanText(x.srcdetail).slice(0, 40); it.di = cleanText(x.direction).slice(0, 10);
-    if (isTestItem(it.ar, it.tx) || isParkingFull(it.so, it.tx)) return;
+    if (isTestItem(it.ar, it.tx) || isCheckpointItem(it.ar, it.tx) || isParkingFull(it.so, it.tx)) return;
     list.push(it);
   });
   return keepNewest(list);
@@ -473,7 +496,7 @@ function parseTdx(d, cityKey, now, pick, rc) {
     it.so = cleanText(x.Source).slice(0, 40);
     if (pick && !pick(it)) return;
     const ar = cleanText(tdxArea(x.Location)).slice(0, 60);
-    if (isTestItem(ar, it.tx)) return;
+    if (isTestItem(ar, it.tx) || isCheckpointItem(ar, it.tx)) return;
     list.push({ id: 't' + x.EventID, s: 'tdx', ty, st: x.EventSubType || null, ar, tx: it.tx, la: it.la, lo: it.lo, m, so: it.so, c, end: end });
   });
   return keepNewest(list);
@@ -545,7 +568,62 @@ const AUX_WORDS = ['火災', '翻覆', '多車', '受困', '傷亡', '坍方', '
 // 「影響行車」只認嚴重的寫法；單純「佔用內側車道」不算（先記錄一週看實際數字再調）
 const IMPACT_WORDS = ['全部車道', '所有車道', '全線', '雙向', '回堵', '改道', '中斷', '阻斷'];
 const has = (t, ws) => ws.some(w => t.indexOf(w) >= 0);
-function isDone(t) { return has(t, DONE_WORDS) || DONE_NOTE.test(t); }
+// 「尚未排除」「仍未恢復」「尚未解除」是還在進行中，不是否定，也不是已排除（12/23：以前「未」「解除」、*…排除* 會誤判）
+const STILL_ON = /(尚|仍|還)?未(能)?(排除|恢復|解除|移除|修復|處理完畢)/g;
+function stillOn(t) { return String(t || '').replace(STILL_ON, ''); }
+function isDone(t) { t = stillOn(t); return has(t, DONE_WORDS) || DONE_NOTE.test(t); }
+
+// ---------- 重大事故（更新六，12/23 老闆「重大交通事故通知放到更新六」）----------
+// 只看種類是「事故」的，符合任何一項就算（App 的 rnMajorAcc 同一套，tests/relay/major_acc_test.mjs 兩邊對同一批題目）：
+//   a. 翻車、翻覆、火燒車、起火
+//   b. 4 車以上（「2自小+小貨」這類加起來算），或寫「多車」
+//   c. 寫明回堵 3 公里以上
+//   d. 事故造成車道管制、全部車道、全線受影響
+// 不算：已排除（isDone，和任何還留著的「排除」）、解除、駛離、恢復正常、未發現／沒發現、不影響交通／車流。只有熱心聽眾、位置不確定、超過 15 分鐘的舊消息
+// 照原本推播的規則擋（classify 的 listenerOnly、alert_sim 的 uc、stale）。「更正」「補充公里數」的星號段落不是排除。
+const ACC_HARD = ['翻車', '翻覆', '火燒車', '起火'];
+// 「排除」「駛離」「恢復正常」：stillOn 拿掉「尚未排除」之後還有，就是處理完了（「14:07事故排除」「*1525.北控:排除.平面回堵7K…*」isDone 抓不到）
+const ACC_NOT = ['排除', '解除', '駛離', '恢復正常', '未發現', '沒發現', '不影響交通', '不影響車流'];
+const ACC_LANE = /管制[^，,。；;*]{0,6}車道|車道[^，,。；;*]{0,4}管制|全部車道|所有車道|全線/;
+const ACC_NUM = { 一: 1, 二: 2, 兩: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10 };
+const accN = s => s == null || s === '' ? 1 : /^\d+$/.test(s) ? +s : (ACC_NUM[s] || 1);
+// 車種（長的放前面）；「自」單獨只在「4自」這種前面有數字、後面不是撞／行的時候算
+const ACC_VEH = '自小客車|自小客|自用小客車|小客車|自小|小客|自大|大客車|大客|小貨車|小貨|大貨車|大貨|貨櫃車|聯結車|曳引車|砂石車|水泥車|垃圾車|工程車|緩撞車|公車|客運|遊覽車|計程車|小黃|救護車|消防車|貨車|轎車|休旅車|機車|重機';
+const ACC_ONE = new RegExp('(\\d+|[一二兩三四五六七八九十])?\\s*[輛台部]?\\s*(' + ACC_VEH + ')|(\\d+)\\s*自(?![撞行])', 'g');
+const ACC_CHAIN = new RegExp('(?:(?:\\d+|[一二兩三四五六七八九十])?\\s*[輛台部]?\\s*(?:' + ACC_VEH + ')|\\d+\\s*自(?![撞行]))(?:\\s*[+＋與及和、]\\s*(?:(?:\\d+|[一二兩三四五六七八九十])?\\s*[輛台部]?\\s*(?:' + ACC_VEH + ')|\\d+\\s*自(?![撞行])))*', 'g');
+// 車數：「4車追撞」「三車事故」「5台小客車」「2自小+2小貨」「1小客車+1緩撞車+1工程車」→ 取最大的那一段
+function accCars(t) {
+  t = String(t || '');
+  let best = 0, m;
+  const re = /(\d+|[一二兩三四五六七八九十])\s*[輛台部]?\s*車(?![道流速多陣潮隊況程資位行種牌])/g;
+  while ((m = re.exec(t))) best = Math.max(best, accN(m[1]));
+  const chains = t.match(ACC_CHAIN) || [];
+  chains.forEach(c => {
+    let n = 0, x;
+    ACC_ONE.lastIndex = 0;
+    while ((x = ACC_ONE.exec(c))) n += x[3] ? +x[3] : accN(x[1]);
+    best = Math.max(best, n);
+  });
+  return best;
+}
+// 回堵幾公里（「回堵3K」「回堵約4k」「回堵 3 公里」）；沒寫回 0
+function accJamKm(t) {
+  let best = 0, m;
+  const re = /回堵(?:約|至少|長達|達|超過)?\s*(\d+(?:\.\d+)?)\s*(?:k|K|ｋ|Ｋ|公里)/g;
+  while ((m = re.exec(String(t || '')))) best = Math.max(best, +m[1]);
+  return best;
+}
+// 回 'a'|'b'|'c'|'d'（哪一條成立）或 ''（不算）
+function majorAccWhy(e) {
+  if (!e || e.ty !== '事故') return '';
+  const t = stillOn((e.tx || '') + ' ' + (e.tx2 || ''));
+  if (isDone(t) || has(t, ACC_NOT)) return '';
+  if (has(t, ACC_HARD)) return 'a';
+  if (t.indexOf('多車') >= 0 || accCars(t) >= 4) return 'b';
+  if (accJamKm(t) >= 3) return 'c';
+  if (ACC_LANE.test(t)) return 'd';
+  return '';
+}
 // 只有熱心聽眾（沒有官方單位、沒有 TDX）
 function listenerOnly(e) {
   if (e.srcs.indexOf('tdx') >= 0) return false;
@@ -553,14 +631,16 @@ function listenerOnly(e) {
   return /熱心聽眾/.test(so) && so.replace(/熱心聽眾/g, '').replace(/[+＋、,，\s]/g, '') === '';
 }
 // 回 { lv: 'major'|'acc'|'gen'|'work'|'done', why: 壓掉的原因（沒有就 null）}
+// ma：只因為「重大事故」才算重大（原本的封路、無法通行規則不成立）。推播只送給有勾「重大交通事故」的新版手機（push.js）
 function classify(e) {
-  const t = (e.tx || '') + ' ' + (e.tx2 || '');
+  const t = stillOn((e.tx || '') + ' ' + (e.tx2 || ''));
   if (isDone(t)) return { lv: 'done', why: null };
   const close = has(t, CLOSE_WORDS), aux = has(t, AUX_WORDS) || e.ty === '災害' || e.st === 105, impact = has(t, IMPACT_WORDS), neg = has(t, NOT_MAJOR_WORDS);
   if (e.ty === '道路施工') return { lv: 'work', why: close && !neg ? 'workClose' : null };
   const majorish = close || (aux && impact);
   const accType = e.ty === '事故' || e.ty === '交通障礙' || e.st === 303 || e.st === 304;
   if (majorish && !neg) return listenerOnly(e) ? { lv: 'acc', why: 'listener' } : { lv: 'major', why: null };
+  if (majorAccWhy(e)) return listenerOnly(e) ? { lv: 'acc', why: 'listener' } : { lv: 'major', why: null, ma: 1 };
   const why = majorish ? 'neg' : (aux ? 'aux' : null);
   return { lv: accType || aux ? 'acc' : 'gen', why };
 }
@@ -623,7 +703,8 @@ function simulate(state, events, now, base) {
     const ids = e.ids || [e.id];
     let prev = -1;
     ids.forEach(id => { if (seen[id] && seen[id].st > prev) prev = seen[id].st; });
-    const c = classify(e), stage = STAGE[c.lv];
+    // 只因為重大事故才算重大（ma）記 1.5：之後變成封路、無法通行（2）時還會再排一次，給沒勾重大事故的手機（勾了的同一件不會收兩次）
+    const c = classify(e), stage = c.lv === 'major' && c.ma ? 1.5 : STAGE[c.lv];
     if (prev < 0 && e.srcs.length > 1) day.dups++;
     ids.forEach(id => {
       const s = seen[id] || (seen[id] = { st: -1, f: now });
@@ -636,7 +717,7 @@ function simulate(state, events, now, base) {
       return;
     }
     if (c.why) once(ids, c.why, e);
-    if (c.lv !== 'major' || prev >= 2) return;
+    if (c.lv !== 'major' || prev >= stage) return;
     // 位置不確定（警廣預設座標、說明裡也沒寫在哪個縣市以外）：清單照列，推播只推位置可信的
     if (e.uc && !e.c) return once(ids, 'uc', e);
     if (startup || e.srcs.every(s => base[s])) return once(ids, 'baseline', e);
@@ -689,13 +770,14 @@ const GEO_PEND_KEY = 'geo:pend:v1';       // { v:1, q:{ key:{ t:登記時間, a:
 const GEO_ASK_KEY = 'geo:ask:v1';         // /api/geo 寫：{ v:1, days:{ 日期:{ r:請求, h:命中, m:沒命中, n:查過但沒有名稱 } } }
 const GEO_OSM_KEY = 'geo:osm:v1';         // 排程寫：{ v:1, runUntil, backoffUntil, last, days:{ 日期:{ q, ok, empty, fail, w } } }
 const GEO_NAME_KEY = k => 'geo:n:' + k;   // { n:地名（空字串＝OSM 查過沒有名稱）, t:查詢時間 }
-const GEO_UA = 'paoche-ledger/1.0 (+https://app.realway.com.tw/privacy.html)';
+const GEO_UA = 'paoche-ledger/1.0 (+https://app.realway.com.tw/privacy.html; support@realway.com.tw)';   // 12/15：照 Nominatim 政策附聯絡信箱
 const GEO_MAX_ASK = 20;            // 手機一次最多問幾格
 const GEO_PEND_MAX = 400;          // 待查清單上限（滿了新的先不收，手機之後會再問）
 const GEO_NEW_MAX = 5;             // 每次請求最多新增幾格進待查（C3-06：有人用程式一直送新格子也灌不滿清單；其餘照樣回在 wait，手機約 90 秒後再問）
-const GEO_ROUND_MAX = 25;          // 排程每輪最多查幾筆
+const GEO_ROUND_MAX = 4;           // 排程每輪最多查幾筆（12/15：Nominatim 政策「定時執行的程式每分鐘最多 4 次」；排程每 3 分鐘一輪，等於平均每分鐘不到 1.4 次）
 const GEO_GAP_MS = 1150;           // 相鄰兩次對 OSM 的請求至少隔這麼久（官方上限 1 次／秒）
-const GEO_DAY_CAP = 1500;          // 一天最多對 OSM 查幾筆（也限制 KV 寫入）
+const GEO_DAY_CAP = 500;           // 一天最多對 OSM 查幾筆（也限制 KV 寫入；12/15 從 1500 降到 500）
+const GEO_NEW_DAY_MAX = 600;       // 全體一天最多新增幾格進待查（12/15：防止有人用程式一直送新格子，讓我們替他整片掃格子）
 const GEO_TRY_MAX = 4;             // 同一格失敗幾次就先放棄（記成「查不到」一小時）
 const GEO_NAME_TTL = 365 * 86400;  // 有名稱的快取保留一年（OSM 要求要快取，也讓名稱慢慢更新）
 const GEO_EMPTY_TTL = 14 * 86400;  // 「查過沒有名稱」保留兩週
@@ -754,10 +836,12 @@ async function geoAsk(kv, keys, now) {
     try { pend = await kv.get(GEO_PEND_KEY, 'json'); } catch (e) {}
     if (!pend || pend.v !== 1 || !pend.q) pend = { v: 1, q: {} };
     let added = 0;
+    const today = geoDay(now);
+    if (pend.d !== today) { pend.d = today; pend.n = 0; }   // 今天已經新增了幾格（存在同一個待查 JSON，不多寫 KV）
     for (const k of miss) {
       if (pend.q[k]) continue;   // 已經在待查的不算在 GEO_NEW_MAX 裡
-      if (added >= GEO_NEW_MAX || Object.keys(pend.q).length >= GEO_PEND_MAX) break;
-      pend.q[k] = { t: now, a: 0 }; added++;
+      if (added >= GEO_NEW_MAX || Object.keys(pend.q).length >= GEO_PEND_MAX || (pend.n || 0) >= GEO_NEW_DAY_MAX) break;
+      pend.q[k] = { t: now, a: 0 }; added++; pend.n = (pend.n || 0) + 1;
     }
     if (added) { try { await kv.put(GEO_PEND_KEY, JSON.stringify(pend)); } catch (e) {} }   // 只有真的有新格子才寫
   }
@@ -989,7 +1073,7 @@ function flAllRed(fl, asOf) { return !!(fl && fl.all && asOf - fl.all.e <= FL_GA
 //   一律「放行優先」：沒綁定、小 Worker 壞了、0.3 秒沒回 → 照常服務，路況不會因為限速停掉。
 //
 // 二、統計頁密碼鎖定（只有 /api/roads-stats）：同一來源 10 分鐘內密碼錯 3 次 → 鎖 15 分鐘（鎖定期間連正確密碼也回 429）。
-//   用 KV（ROADS_KV）記：只有「輸錯」才寫，鎖住後不再寫，所以一個來源每 15 分鐘最多寫 3 次。依來源分開算，別人亂試不會鎖到 Welson。
+//   用 KV（ROADS_KV）記：只有「輸錯」才寫，鎖住後不再寫，所以一個來源每 15 分鐘最多寫 3 次。依來源分開算，別人亂試不會鎖到 owner。
 //
 // 「來源」＝CF-Connecting-IP；IPv6 用前 64 位元（同一台手機會換後半段）。IP 不存原文：
 //   限速用一般雜湊；鎖定用「統計頁密碼＋IP」雜湊（沒有密碼就算不回 IP），KV 鍵 stats:lock:v1:<雜湊>，到期自動刪除。
@@ -1077,9 +1161,9 @@ const n0 = x => (x || 0).toLocaleString('en-US');
 function fuelHtml(fuel, fst, now) {
   if (!fuel && !fst) return '';
   let h = '<h2>⛽ 油價</h2><p>';
-  ['cpc', 'npc'].forEach(k => {
+  ['cpc', 'fpcc'].forEach(k => {   // 12/16 起沒有全國
     const b = fuel && fuel[k];
-    h += (k === 'cpc' ? '中油' : '　全國') + '：' + (b && b.cur ? '生效 ' + esc(b.cur.eff.replace('T', ' ')) + '，最後寫入 ' + twHm(b.checked) + (b.err ? ' <span class="bad">最近錯誤 ' + esc(b.err) + '（' + twHm(b.errAt) + '）</span>' : ' <span class="ok">正常</span>') : '還沒讀到');
+    h += (k === 'cpc' ? '中油' : '　台塑（能源署）') + '：' + (b && b.cur ? '生效 ' + esc(b.cur.eff.replace('T', ' ')) + '，最後寫入 ' + twHm(b.checked) + (b.err ? ' <span class="bad">最近錯誤 ' + esc(b.err) + '（' + twHm(b.errAt) + '）</span>' : ' <span class="ok">正常</span>') : '還沒讀到');
   });
   const w = fst && fst.w ? Object.keys(fst.w).sort().pop() : null, s = w ? fst.w[w] : null;
   h += '</p><p>油價通知：' + (s ? esc(w) + ' 那週送出 <b>' + (s.ok || 0) + '</b>／失敗 ' + (s.fail || 0) + '／推播編號失效 ' + (s.gone || 0) + (s.err ? '（' + esc(s.err) + '）' : '') : '還沒送過') + '</p>';
@@ -1101,6 +1185,7 @@ function tdxHtml(snap) {
   const b = snap.budget || tdxBudget({}), used = tdxPoints(u);
   let h = '<h2>TDX 點數（估算）</h2><p>模式：' + (MODE_NAMES[snap.mode] || '—') + '<br>本月（' + esc(u.mon) + '）：<b>' + pt(u) + ' 點</b> ／ 預算 ' + b + ' 點（' + Math.round(used / b * 100) + '%；85% 降頻、95% 暫停）' +
     '　呼叫 ' + n0(u.calls) + ' 次、' + kb(u.bytes) + '<br>今天：' + pt(u.day) + ' 點（呼叫 ' + n0(u.day.calls) + ' 次、' + kb(u.day.bytes) + '）' +
+    (u.pt ? '<br>停車場剩幾格（另外算，不在上面的預算裡）：' + pt(u.pt) + ' 點（呼叫 ' + n0(u.pt.calls) + ' 次、' + kb(u.pt.bytes) + '）' + Object.keys(snap.pt || {}).map(c => '　' + esc(c) + ' ' + (snap.pt[c].err ? '<span class="bad">失敗 ' + esc(snap.pt[c].err) + '</span>' : (snap.pt[c].n || 0) + ' 處')).join('') : '') +
     (u.prev ? '<br>上個月（' + esc(u.prev.mon) + '）：' + pt(u.prev) + ' 點' : '') + '</p>';
   h += '<p><b>依 TDX 計費公式的估算點數（呼叫次數÷1,500＋壓縮後 MB÷150）</b>，對照會員中心用：<br>今天（' + esc((u.day && u.day.d) || '') + '）：' + tdxFormula(u.day) + estNote(u.day) +
     '<br>本月（' + esc(u.mon) + '）：' + tdxFormula(u) + estNote(u) + '</p>';
@@ -1381,7 +1466,7 @@ export async function onRequest(context) {
     const src = {};
     for (const k in snap.src) { const s = snap.src[k]; src[k] = { ok: s.ok, at: s.at, okAt: s.okAt, err: s.err, fails: s.fails, p: s.p || null, n: s.items ? s.items.length : 0 }; }
     const tdx = snap.tdx ? { mon: snap.tdx.mon, points: +tdxPoints(snap.tdx).toFixed(2), today: +tdxPoints(snap.tdx.day).toFixed(2), calls: snap.tdx.calls, bytes: snap.tdx.bytes, est: snap.tdx.est || 0, day: snap.tdx.day || null, ep: snap.tdx.ep, prev: snap.tdx.prev || null, raw: snap.raw || null } : null;
-    return new Response(JSON.stringify({ v: snap.v, at: snap.at, last: snap.last || null, runs: snap.runs, writes: snap.w, tdxOn: snap.tdxOn, mode: snap.mode || null, budget: snap.budget || null, tdx, src, hx: snap.hx || null, fw: snap.fw ? { ok: snap.fw.ok, at: snap.fw.at, okAt: snap.fw.okAt, err: snap.fw.err, n: snap.fw.n, unk: snap.fw.unk, slow: ((snap.fw.d && snap.fw.d.items) || []).length } : null, days: (snap.sim && snap.sim.days) || {}, evh: snap.evh ? { since: snap.evh.since, d: snap.evh.d } : null, fl: snap.fl || null, ub: snap.ub || null, geo, fuel: fuel ? { cpc: fuel.cpc ? { eff: fuel.cpc.cur && fuel.cpc.cur.eff, checked: fuel.cpc.checked, err: fuel.cpc.err || null } : null, npc: fuel.npc ? { eff: fuel.npc.cur && fuel.npc.cur.eff, checked: fuel.npc.checked, err: fuel.npc.err || null } : null } : null, fuelPush: fst }), { status: 200, headers: Object.assign({ 'Content-Type': 'application/json; charset=utf-8' }, HEAD) });
+    return new Response(JSON.stringify({ v: snap.v, at: snap.at, last: snap.last || null, runs: snap.runs, writes: snap.w, tdxOn: snap.tdxOn, mode: snap.mode || null, budget: snap.budget || null, tdx, src, hx: snap.hx || null, fw: snap.fw ? { ok: snap.fw.ok, at: snap.fw.at, okAt: snap.fw.okAt, err: snap.fw.err, n: snap.fw.n, unk: snap.fw.unk, slow: ((snap.fw.d && snap.fw.d.items) || []).length } : null, days: (snap.sim && snap.sim.days) || {}, evh: snap.evh ? { since: snap.evh.since, d: snap.evh.d } : null, fl: snap.fl || null, ub: snap.ub || null, geo, fuel: fuel ? { cpc: fuel.cpc ? { eff: fuel.cpc.cur && fuel.cpc.cur.eff, checked: fuel.cpc.checked, err: fuel.cpc.err || null } : null, fpcc: fuel.fpcc ? { eff: fuel.fpcc.cur && fuel.fpcc.cur.eff, checked: fuel.fpcc.checked, err: fuel.fpcc.err || null } : null } : null, fuelPush: fst }), { status: 200, headers: Object.assign({ 'Content-Type': 'application/json; charset=utf-8' }, HEAD) });
   }
   return new Response(page(snap, now, geo, fuel, fst), { status: 200, headers: Object.assign({ 'Content-Type': 'text/html; charset=utf-8' }, HEAD) });
 }

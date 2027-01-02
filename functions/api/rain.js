@@ -37,6 +37,7 @@ const RAIN_HEAVY = 40;        // 「雨很大」：氣象署「大雨」定義 1
 const RAIN_CM_ALERT = 10;     // 感測器 ≥ 10 公分提醒（第 6 題甲）
 const RAIN_CM_DEEP = 30;      // ≥ 30 公分加「積水較深」
 const RAIN_STATION_KM = 3;    // 只用 3 公里內的雨量站
+const RAIN_KEEP_MS = 15 * 60000;   // 內容沒變也至少每隔這麼久重寫一次（每 10 分鐘一輪 → 最多 20 分鐘）
 const RAIN_MM_STALE = 30 * 60000, RAIN_CM_STALE = 60 * 60000;
 const RAIN_STATS_DAYS = 21;
 
@@ -185,7 +186,9 @@ async function rainRound(env, now, deps = {}) {
   let wrote = false;
   // 沒下雨、沒變：不寫（只有統計的輪數加 1 不值得一次寫入；跨日第一輪照寫，讓統計看得到「這天有跑」）
   const newDay = !(prev && prev.stats && prev.stats.days && prev.stats.days[rainDay(now)]);
-  if (before !== after || s.changed || newDay) { try { await kv.put(RAIN_KEY, JSON.stringify(doc)); wrote = true; } catch (e) { return { ok: false, err: 'put' }; } }
+  // 但不能一直不寫：App 看「上次讀到的時間」判斷資料有沒有過期（雨量 30 分鐘），全台沒下雨、內容都沒變時也要更新時間（12/23）
+  const oldOk = ['cwa', 'wra'].some(k => { const a = prev && prev.src && prev.src[k] && prev.src[k].ok, b = doc.src[k] && doc.src[k].ok; return b && b - (a || 0) >= RAIN_KEEP_MS; });
+  if (before !== after || s.changed || newDay || oldOk) { try { await kv.put(RAIN_KEY, JSON.stringify(doc)); wrote = true; } catch (e) { return { ok: false, err: 'put' }; } }
   return { ok: true, wrote, alert: doc.alert, st: doc.st.length, sn: doc.sn.length, cwa: doc.src.cwa, wra: doc.src.wra, would: s.w };
 }
 
@@ -277,7 +280,7 @@ async function lockClear(kv, tag, rec) {
 const lockMinutes = (u, now) => Math.max(1, Math.ceil((u - now) / 60000));
 
 // ===== 主程式 =====
-const ORIGINS = ['https://app.realway.com.tw', 'https://welson0986.github.io', 'https://localhost', 'capacitor://localhost', 'http://localhost'];
+const ORIGINS = ['https://app.realway.com.tw', 'https://welson0986.github.io', 'https://localhost', 'capacitor://localhost'];
 const CACHE_KEY = 'https://rain-relay.cache/v1';
 const CACHE_S = 120;
 
